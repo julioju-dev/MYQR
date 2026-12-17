@@ -1,4 +1,4 @@
-import { QRContentData, QRProjectConfig } from '../types/qr';
+import { QRContentData, QRLogoLayer, QRProjectConfig } from '../types/qr';
 
 function escapeWifiField(value: string): string {
   return value.replace(/([\\;,:"])/g, '\\$1');
@@ -84,12 +84,37 @@ export function getPayloadSummary(content: QRContentData): string {
   }
 }
 
+export function createEmptyLogoLayer(
+  id: string,
+  overrides?: Partial<QRLogoLayer>
+): QRLogoLayer {
+  return {
+    id,
+    enabled: false,
+    dataUrl: null,
+    originalDataUrl: null,
+    bgRemoved: false,
+    name: '',
+    aspectRatio: 1,
+    x: 50,
+    y: 50,
+    size: 22,
+    rotation: 0,
+    opacity: 100,
+    frameShape: 'rounded',
+    frameColor: '#FFFFFF',
+    framePadding: 8,
+    excavate: true,
+    ...overrides,
+  };
+}
+
 export const DEFAULT_QR_CONFIG: QRProjectConfig = {
   id: 'default-project',
   name: 'Mon QR Code',
   content: {
     type: 'url',
-    url: 'https://myqr.fr',
+    url: 'https://myqr.julioju.com',
     text: 'Bienvenue dans notre studio créatif.',
     wifi: {
       ssid: 'Atelier_Invite',
@@ -131,20 +156,13 @@ export const DEFAULT_QR_CONFIG: QRProjectConfig = {
     transparentBg: false,
     quietZone: 3,
   },
-  logo: {
+  logos: [createEmptyLogoLayer('layer-1')],
+  bgImage: {
     enabled: false,
     dataUrl: null,
     name: '',
-    aspectRatio: 1,
-    x: 50,
-    y: 50,
-    size: 22,
-    rotation: 0,
-    opacity: 100,
-    frameShape: 'rounded',
-    frameColor: '#FFFFFF',
-    framePadding: 8,
-    excavate: true,
+    opacity: 65,
+    washOpacity: 55,
   },
   outerFrame: {
     style: 'none',

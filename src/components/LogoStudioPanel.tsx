@@ -6,13 +6,28 @@ import {
   Move,
   Sparkles,
   Crosshair,
+  Wand2,
+  Plus,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
 } from 'lucide-react';
-import { LogoFrameShape, QRLogoConfig } from '../types/qr';
+import {
+  LogoFrameShape,
+  QRBackgroundImageConfig,
+  QRLogoLayer,
+} from '../types/qr';
 import { STARTER_LOGOS, createMonogramLogoDataUrl } from '../data/starterLogos';
+import { removeUniformBackground } from '../utils/magicWand';
+import { createEmptyLogoLayer } from '../utils/qrPayload';
 
 interface LogoStudioPanelProps {
-  logo: QRLogoConfig;
-  onChange: (next: QRLogoConfig) => void;
+  logos: QRLogoLayer[];
+  selectedLayerId: string;
+  bgImage: QRBackgroundImageConfig;
+  onSelectLayer: (id: string) => void;
+  onChangeLogos: (next: QRLogoLayer[]) => void;
+  onChangeBgImage: (next: QRBackgroundImageConfig) => void;
 }
 
 const POSITION_PRESETS: { label: string; x: number; y: number }[] = [
@@ -27,13 +42,64 @@ const POSITION_PRESETS: { label: string; x: number; y: number }[] = [
   { label: 'Bas droite', x: 76, y: 76 },
 ];
 
-export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
+export function LogoStudioPanel({
+  logos,
+  selectedLayerId,
+  bgImage,
+  onSelectLayer,
+  onChangeLogos,
+  onChangeBgImage,
+}: LogoStudioPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bgFileInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [monogramText, setMonogramText] = useState('QR');
   const [monogramBg, setMonogramBg] = useState('#1D4ED8');
   const [monogramFg, setMonogramFg] = useState('#FFFFFF');
+  const [wandTolerance, setWandTolerance] = useState(36);
+  const [wandBusy, setWandBusy] = useState(false);
+
+  const selectedLayer =
+    logos.find((l) => l.id === selectedLayerId) ?? logos[0];
+
+  const updateSelectedLayer = (patch: Partial<QRLogoLayer>) => {
+    if (!selectedLayer) return;
+    onChangeLogos(
+      logos.map((l) => (l.id === selectedLayer.id ? { ...l, ...patch } : l))
+    );
+  };
+
+  const handleAddLayer = () => {
+    if (logos.length >= 4) return;
+    const newId = `layer-${Date.now()}`;
+    const offsetPos = logos.length === 1 ? { x: 78, y: 78, size: 15 } : { x: 22, y: 78, size: 15 };
+    const nextLayer = createEmptyLogoLayer(newId, {
+      ...offsetPos,
+      frameShape: 'circle',
+      framePadding: 6,
+    });
+    onChangeLogos([...logos, nextLayer]);
+    onSelectLayer(newId);
+  };
+
+  const handleRemoveLayer = (id: string) => {
+    if (logos.length <= 1) {
+      updateSelectedLayer({
+        enabled: false,
+        dataUrl: null,
+        originalDataUrl: null,
+        bgRemoved: false,
+        name: '',
+      });
+      return;
+    }
+    const filtered = logos.filter((l) => l.id !== id);
+    onChangeLogos(filtered);
+    if (selectedLayerId === id && filtered[0]) {
+      onSelectLayer(filtered[0].id);
+    }
+  };
 
   const handleFile = (file: File) => {
     setUploadError(null);
@@ -50,29 +116,71 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
           img.naturalWidth && img.naturalHeight
             ? img.naturalWidth / img.naturalHeight
             : 1;
-        onChange({
-          ...logo,
+        updateSelectedLayer({
           enabled: true,
           dataUrl,
+          originalDataUrl: dataUrl,
+          bgRemoved: false,
           name: file.name.replace(/\.[^.]+$/, ''),
           aspectRatio: Math.round(aspect * 100) / 100,
         });
       };
       img.onerror = () => {
-        setUploadError("Impossible de lire cette image. Essayez un autre fichier.");
+        setUploadError('Impossible de lire cette image. Essayez un autre fichier.');
       };
       img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   };
 
+  const handleBgImageFile = (file: File) => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      onChangeBgImage({
+        ...bgImage,
+        enabled: true,
+        dataUrl: reader.result as string,
+        name: file.name.replace(/\.[^.]+$/, ''),
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const runMagicWand = async (tol: number) => {
+    if (!selectedLayer?.dataUrl) return;
+    const source = selectedLayer.originalDataUrl || selectedLayer.dataUrl;
+    setWandBusy(true);
+    try {
+      const result = await removeUniformBackground(source, tol);
+      updateSelectedLayer({
+        originalDataUrl: source,
+        dataUrl: result.dataUrl,
+        bgRemoved: true,
+      });
+    } catch {
+      setUploadError('Impossible de détourer cette image.');
+    } finally {
+      setWandBusy(false);
+    }
+  };
+
+  const restoreOriginalLogo = () => {
+    if (!selectedLayer?.originalDataUrl) return;
+    updateSelectedLayer({
+      dataUrl: selectedLayer.originalDataUrl,
+      bgRemoved: false,
+    });
+  };
+
   const applyMonogram = () => {
     const clean = monogramText.trim() || 'QR';
     const dataUrl = createMonogramLogoDataUrl(clean, monogramBg, monogramFg, 'rounded');
-    onChange({
-      ...logo,
+    updateSelectedLayer({
       enabled: true,
       dataUrl,
+      originalDataUrl: dataUrl,
+      bgRemoved: false,
       name: `Monogramme ${clean.toUpperCase()}`,
       aspectRatio: 1,
     });
@@ -82,25 +190,104 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
 
   return (
     <div className="space-y-5">
-      {/* Upload Dropzone */}
+      {/* Multi-Layer Selector */}
       <div>
-        <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-medium text-slate-600">
-            Importer votre logo
+            Calques de logo ({logos.length}/4)
           </span>
-          {logo.enabled && logo.dataUrl && (
+          {logos.length < 4 && (
             <button
               type="button"
-              onClick={() =>
-                onChange({ ...logo, enabled: false, dataUrl: null, name: '' })
-              }
-              className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700 cursor-pointer whitespace-nowrap shrink-0"
+              onClick={handleAddLayer}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Retirer</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Ajouter un logo</span>
             </button>
           )}
         </div>
+
+        <div className="space-y-1.5">
+          {logos.map((layer, idx) => {
+            const isSelected = layer.id === selectedLayer?.id;
+            return (
+              <div
+                key={layer.id}
+                className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border transition-colors ${
+                  isSelected
+                    ? 'border-blue-600 bg-blue-50/50'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectLayer(layer.id)}
+                  className="flex-1 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                >
+                  <div className="w-7 h-7 rounded bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                    {layer.dataUrl ? (
+                      <img
+                        src={layer.dataUrl}
+                        alt={layer.name || `Calque ${idx + 1}`}
+                        className="max-w-full max-h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {idx + 1}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-slate-900 truncate">
+                      {layer.name || `Calque ${idx + 1} (vide)`}
+                    </p>
+                    <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      {Math.round(layer.x)}% · {Math.round(layer.y)}% · {layer.size}%
+                    </p>
+                  </div>
+                </button>
+
+                {layer.dataUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeLogos(
+                        logos.map((l) =>
+                          l.id === layer.id ? { ...l, enabled: !l.enabled } : l
+                        )
+                      )
+                    }
+                    title={layer.enabled ? 'Masquer ce calque' : 'Afficher ce calque'}
+                    aria-label={layer.enabled ? 'Masquer' : 'Afficher'}
+                    className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer shrink-0"
+                  >
+                    {layer.enabled ? (
+                      <Eye className="w-3.5 h-3.5" />
+                    ) : (
+                      <EyeOff className="w-3.5 h-3.5 opacity-50" />
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleRemoveLayer(layer.id)}
+                  title="Supprimer ce calque"
+                  aria-label="Supprimer le calque"
+                  className="p-1.5 text-slate-400 hover:text-red-600 rounded cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Active Layer Upload Dropzone */}
+      <div className="pt-2 border-t border-slate-200/80">
+        <span className={labelCls}>Image du calque sélectionné</span>
 
         <div
           onDragOver={(e) => {
@@ -123,7 +310,7 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
               fileInputRef.current?.click();
             }
           }}
-          className={`flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-dashed transition-colors cursor-pointer ${
+          className={`flex flex-col items-center justify-center gap-2 p-3.5 rounded-xl border border-dashed transition-colors cursor-pointer ${
             dragOver
               ? 'border-blue-600 bg-blue-50/70'
               : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50'
@@ -140,33 +327,33 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
               e.target.value = '';
             }}
           />
-          {logo.enabled && logo.dataUrl ? (
+          {selectedLayer?.dataUrl ? (
             <div className="flex items-center gap-3 w-full">
-              <div className="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
+              <div className="w-10 h-10 rounded-lg studio-checker-bg border border-slate-200 flex items-center justify-center p-1 shrink-0 overflow-hidden">
                 <img
-                  src={logo.dataUrl}
-                  alt={logo.name || 'Logo actif'}
+                  src={selectedLayer.dataUrl}
+                  alt={selectedLayer.name || 'Logo actif'}
                   className="max-w-full max-h-full object-contain"
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-slate-900 truncate">
-                  {logo.name || 'Logo personnalisé'}
+                <p className="text-xs font-medium text-slate-900 truncate">
+                  {selectedLayer.name || 'Logo personnalisé'}
                 </p>
-                <p className="text-xs text-slate-500">
-                  Cliquez ou glissez un fichier pour remplacer
+                <p className="text-[11px] text-slate-500">
+                  Cliquez, glissez ou collez (Ctrl+V) pour remplacer
                 </p>
               </div>
             </div>
           ) : (
             <>
-              <Upload className="w-5 h-5 text-slate-500" />
+              <Upload className="w-4 h-4 text-slate-500" />
               <div className="text-center">
                 <p className="text-xs font-medium text-slate-800">
-                  Glissez votre logo ici ou cliquez pour parcourir
+                  Importer un logo sur ce calque
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  PNG transparent, SVG, JPG, WebP ou collez avec Ctrl+V
+                  PNG, SVG, JPG, WebP ou collez avec Ctrl+V
                 </p>
               </div>
             </>
@@ -175,6 +362,65 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
         {uploadError && (
           <p className="mt-1.5 text-xs text-red-600">{uploadError}</p>
         )}
+
+        {/* Magic Wand Background Removal */}
+        {selectedLayer?.enabled && selectedLayer.dataUrl && (
+          <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                <Wand2 className="w-3.5 h-3.5 text-blue-700" />
+                <span>Baguette magique (fond uni)</span>
+              </div>
+              {selectedLayer.bgRemoved && (
+                <button
+                  type="button"
+                  onClick={restoreOriginalLogo}
+                  className="text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer whitespace-nowrap"
+                >
+                  Restaurer l’original
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <div className="flex-1">
+                <div className="flex items-center justify-between text-[11px] mb-1">
+                  <span className="text-slate-600">Tolérance</span>
+                  <span className="font-mono tabular-nums text-slate-800">
+                    {wandTolerance}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={8}
+                  max={75}
+                  step={2}
+                  value={wandTolerance}
+                  onChange={(e) => {
+                    const nextTol = Number(e.target.value);
+                    setWandTolerance(nextTol);
+                    if (selectedLayer.bgRemoved) {
+                      void runMagicWand(nextTol);
+                    }
+                  }}
+                  className="w-full studio-slider"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={wandBusy}
+                onClick={() => void runMagicWand(wandTolerance)}
+                className="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {wandBusy
+                  ? 'Détourage…'
+                  : selectedLayer.bgRemoved
+                  ? 'Réappliquer'
+                  : 'Supprimer le fond'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Starter Logos & Monogram */}
@@ -182,16 +428,18 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
         <span className={labelCls}>Icônes prêtes à incruster</span>
         <div className="grid grid-cols-4 gap-2">
           {STARTER_LOGOS.map((item) => {
-            const isSelected = logo.enabled && logo.dataUrl === item.dataUrl;
+            const isSelected =
+              selectedLayer?.enabled && selectedLayer.dataUrl === item.dataUrl;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() =>
-                  onChange({
-                    ...logo,
+                  updateSelectedLayer({
                     enabled: true,
                     dataUrl: item.dataUrl,
+                    originalDataUrl: item.dataUrl,
+                    bgRemoved: false,
                     name: item.label,
                     aspectRatio: 1,
                   })
@@ -206,7 +454,7 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 <img
                   src={item.dataUrl}
                   alt={item.label}
-                  className="w-7 h-7 object-contain"
+                  className="w-6 h-6 object-contain"
                 />
                 <span className="text-[11px] font-medium text-slate-700 truncate max-w-full">
                   {item.label}
@@ -217,7 +465,7 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
         </div>
 
         {/* Quick Monogram Generator */}
-        <div className="pt-2">
+        <div className="pt-1">
           <span className={labelCls}>Ou créer un badge initiales</span>
           <div className="flex items-center gap-2">
             <input
@@ -257,18 +505,18 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
         </div>
       </div>
 
-      {/* Position & Incrustation Controls */}
-      {logo.enabled && logo.dataUrl && (
+      {/* Position & Incrustation Controls for Selected Layer */}
+      {selectedLayer?.enabled && selectedLayer.dataUrl ? (
         <div className="pt-3 border-t border-slate-200/80 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
               <Move className="w-3.5 h-3.5 text-blue-700" />
-              <span>Position libre sur le QR</span>
+              <span>Position du calque sélectionné</span>
             </div>
             <button
               type="button"
               onClick={() =>
-                onChange({ ...logo, x: 50, y: 50, rotation: 0 })
+                updateSelectedLayer({ x: 50, y: 50, rotation: 0 })
               }
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer whitespace-nowrap shrink-0"
             >
@@ -277,20 +525,18 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
             </button>
           </div>
 
-          <p className="text-xs text-slate-500 leading-relaxed">
-            Glissez le logo directement sur l’aperçu à droite ou choisissez un point d’ancrage précis.
-          </p>
-
-          {/* 3x3 Anchor Grid */}
           <div className="grid grid-cols-3 gap-1.5">
             {POSITION_PRESETS.map((pos) => {
               const active =
-                Math.abs(logo.x - pos.x) <= 2 && Math.abs(logo.y - pos.y) <= 2;
+                Math.abs(selectedLayer.x - pos.x) <= 2 &&
+                Math.abs(selectedLayer.y - pos.y) <= 2;
               return (
                 <button
                   key={pos.label}
                   type="button"
-                  onClick={() => onChange({ ...logo, x: pos.x, y: pos.y })}
+                  onClick={() =>
+                    updateSelectedLayer({ x: pos.x, y: pos.y })
+                  }
                   className={`px-2 py-1.5 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-slate-900 text-white border-slate-900'
@@ -303,13 +549,12 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
             })}
           </div>
 
-          {/* Precision X / Y Sliders */}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="text-slate-600 font-medium">Position X</span>
                 <span className="font-mono tabular-nums text-slate-800">
-                  {Math.round(logo.x)}%
+                  {Math.round(selectedLayer.x)}%
                 </span>
               </div>
               <input
@@ -317,9 +562,9 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 min={8}
                 max={92}
                 step={1}
-                value={logo.x}
+                value={selectedLayer.x}
                 onChange={(e) =>
-                  onChange({ ...logo, x: Number(e.target.value) })
+                  updateSelectedLayer({ x: Number(e.target.value) })
                 }
                 className="w-full studio-slider"
               />
@@ -329,7 +574,7 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
               <div className="flex items-center justify-between text-xs mb-1">
                 <span className="text-slate-600 font-medium">Position Y</span>
                 <span className="font-mono tabular-nums text-slate-800">
-                  {Math.round(logo.y)}%
+                  {Math.round(selectedLayer.y)}%
                 </span>
               </div>
               <input
@@ -337,22 +582,21 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 min={8}
                 max={92}
                 step={1}
-                value={logo.y}
+                value={selectedLayer.y}
                 onChange={(e) =>
-                  onChange({ ...logo, y: Number(e.target.value) })
+                  updateSelectedLayer({ y: Number(e.target.value) })
                 }
                 className="w-full studio-slider"
               />
             </div>
           </div>
 
-          {/* Size, Rotation, Opacity */}
           <div className="space-y-3">
             <div>
               <div className="flex items-center justify-between text-xs mb-1">
-                <span className="text-slate-600 font-medium">Taille du logo</span>
+                <span className="text-slate-600 font-medium">Taille</span>
                 <span className="font-mono tabular-nums text-slate-800">
-                  {logo.size}%
+                  {selectedLayer.size}%
                 </span>
               </div>
               <input
@@ -360,9 +604,9 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 min={10}
                 max={40}
                 step={1}
-                value={logo.size}
+                value={selectedLayer.size}
                 onChange={(e) =>
-                  onChange({ ...logo, size: Number(e.target.value) })
+                  updateSelectedLayer({ size: Number(e.target.value) })
                 }
                 className="w-full studio-slider"
               />
@@ -373,7 +617,7 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span className="text-slate-600 font-medium">Rotation</span>
                   <span className="font-mono tabular-nums text-slate-800">
-                    {logo.rotation}°
+                    {selectedLayer.rotation}°
                   </span>
                 </div>
                 <input
@@ -381,9 +625,9 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                   min={-180}
                   max={180}
                   step={1}
-                  value={logo.rotation}
+                  value={selectedLayer.rotation}
                   onChange={(e) =>
-                    onChange({ ...logo, rotation: Number(e.target.value) })
+                    updateSelectedLayer({ rotation: Number(e.target.value) })
                   }
                   className="w-full studio-slider"
                 />
@@ -393,7 +637,7 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span className="text-slate-600 font-medium">Opacité</span>
                   <span className="font-mono tabular-nums text-slate-800">
-                    {logo.opacity}%
+                    {selectedLayer.opacity}%
                   </span>
                 </div>
                 <input
@@ -401,9 +645,9 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                   min={25}
                   max={100}
                   step={5}
-                  value={logo.opacity}
+                  value={selectedLayer.opacity}
                   onChange={(e) =>
-                    onChange({ ...logo, opacity: Number(e.target.value) })
+                    updateSelectedLayer({ opacity: Number(e.target.value) })
                   }
                   className="w-full studio-slider"
                 />
@@ -411,9 +655,8 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
             </div>
           </div>
 
-          {/* Backing Frame & Excavation */}
-          <div className="pt-3 border-t border-slate-200/80 space-y-3">
-            <span className={labelCls}>Détourage et cadre d’incrustation</span>
+          <div className="pt-2 border-t border-slate-200/80 space-y-3">
+            <span className={labelCls}>Cadre de détourage</span>
             <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-lg">
               {(
                 [
@@ -426,9 +669,11 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                 <button
                   key={shape.id}
                   type="button"
-                  onClick={() => onChange({ ...logo, frameShape: shape.id })}
+                  onClick={() =>
+                    updateSelectedLayer({ frameShape: shape.id })
+                  }
                   className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    logo.frameShape === shape.id
+                    selectedLayer.frameShape === shape.id
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -438,27 +683,27 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
               ))}
             </div>
 
-            {logo.frameShape !== 'none' && (
+            {selectedLayer.frameShape !== 'none' && (
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-2 shrink-0">
                   <input
                     type="color"
-                    value={logo.frameColor}
+                    value={selectedLayer.frameColor}
                     onChange={(e) =>
-                      onChange({ ...logo, frameColor: e.target.value })
+                      updateSelectedLayer({ frameColor: e.target.value })
                     }
                     aria-label="Couleur du cadre"
                     className="w-8 h-8 p-0.5 rounded-lg border border-slate-200 bg-white cursor-pointer"
                   />
                   <span className="text-xs font-mono text-slate-600 uppercase">
-                    {logo.frameColor}
+                    {selectedLayer.frameColor}
                   </span>
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="text-slate-600">Marge halo</span>
                     <span className="font-mono tabular-nums text-slate-800">
-                      {logo.framePadding}
+                      {selectedLayer.framePadding}
                     </span>
                   </div>
                   <input
@@ -466,10 +711,9 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
                     min={0}
                     max={20}
                     step={1}
-                    value={logo.framePadding}
+                    value={selectedLayer.framePadding}
                     onChange={(e) =>
-                      onChange({
-                        ...logo,
+                      updateSelectedLayer({
                         framePadding: Number(e.target.value),
                       })
                     }
@@ -482,33 +726,149 @@ export function LogoStudioPanel({ logo, onChange }: LogoStudioPanelProps) {
             <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
               <input
                 type="checkbox"
-                checked={logo.excavate}
+                checked={selectedLayer.excavate}
                 onChange={(e) =>
-                  onChange({ ...logo, excavate: e.target.checked })
+                  updateSelectedLayer({ excavate: e.target.checked })
                 }
                 className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
               <div>
                 <span className="block text-sm font-medium text-slate-800">
-                  Évider les points sous le logo
+                  Évider les points sous ce logo
                 </span>
                 <span className="block text-xs text-slate-500">
-                  Supprime proprement les modules derrière le logo pour une incrustation nette.
+                  Supprime les modules derrière ce calque pour une incrustation nette.
                 </span>
               </div>
             </label>
           </div>
         </div>
-      )}
-
-      {!logo.enabled && (
+      ) : (
         <div className="flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
           <Crosshair className="w-4 h-4 text-slate-400 shrink-0" />
           <span>
-            Importez une image ou choisissez une icône ci-dessus pour activer l’incrustation et le placement libre.
+            Importez une image, collez avec Ctrl+V ou choisissez une icône pour activer ce calque.
           </span>
         </div>
       )}
+
+      {/* Background Image Behind QR Modules */}
+      <div className="pt-3 border-t border-slate-200/80 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+            <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
+            <span>Image de fond derrière les modules</span>
+          </div>
+          {bgImage.enabled && bgImage.dataUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                onChangeBgImage({
+                  ...bgImage,
+                  enabled: false,
+                  dataUrl: null,
+                  name: '',
+                })
+              }
+              className="text-xs font-medium text-red-600 hover:text-red-700 cursor-pointer whitespace-nowrap"
+            >
+              Retirer
+            </button>
+          )}
+        </div>
+
+        <input
+          ref={bgFileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handleBgImageFile(file);
+            e.target.value = '';
+          }}
+        />
+
+        {bgImage.enabled && bgImage.dataUrl ? (
+          <div className="space-y-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={bgImage.dataUrl}
+                  alt={bgImage.name || 'Image de fond'}
+                  className="w-9 h-9 rounded object-cover border border-slate-200 shrink-0"
+                />
+                <span className="text-xs font-medium text-slate-800 truncate">
+                  {bgImage.name || 'Fond personnalisé'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => bgFileInputRef.current?.click()}
+                className="text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap"
+              >
+                Changer
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="flex items-center justify-between text-[11px] mb-1">
+                  <span className="text-slate-600">Opacité image</span>
+                  <span className="font-mono tabular-nums text-slate-800">
+                    {bgImage.opacity}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={15}
+                  max={100}
+                  step={5}
+                  value={bgImage.opacity}
+                  onChange={(e) =>
+                    onChangeBgImage({
+                      ...bgImage,
+                      opacity: Number(e.target.value),
+                    })
+                  }
+                  className="w-full studio-slider"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[11px] mb-1">
+                  <span className="text-slate-600">Voile contraste</span>
+                  <span className="font-mono tabular-nums text-slate-800">
+                    {bgImage.washOpacity}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={85}
+                  step={5}
+                  value={bgImage.washOpacity}
+                  onChange={(e) =>
+                    onChangeBgImage({
+                      ...bgImage,
+                      washOpacity: Number(e.target.value),
+                    })
+                  }
+                  className="w-full studio-slider"
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => bgFileInputRef.current?.click()}
+            className="w-full py-2 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+          >
+            Importer une photo ou texture en arrière-plan
+          </button>
+        )}
+      </div>
     </div>
   );
 }

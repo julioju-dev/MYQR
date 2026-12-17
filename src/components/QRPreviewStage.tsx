@@ -9,10 +9,11 @@ import {
   Move,
   RotateCcw,
   Wrench,
+  Printer,
 } from 'lucide-react';
 import {
   CanvasBackdrop,
-  QRLogoConfig,
+  QRLogoLayer,
   QRProjectConfig,
   QRStyleConfig,
   ScanVerificationResult,
@@ -26,15 +27,19 @@ import {
 
 interface QRPreviewStageProps {
   config: QRProjectConfig;
-  loadedLogoImage: HTMLImageElement | null;
+  loadedLogos: Record<string, HTMLImageElement>;
+  loadedBgImage: HTMLImageElement | null;
+  selectedLayerId: string;
+  onSelectLayer: (id: string) => void;
   backdrop: CanvasBackdrop;
   onBackdropChange: (next: CanvasBackdrop) => void;
-  onLogoChange: (next: QRLogoConfig) => void;
+  onUpdateLogos: (next: QRLogoLayer[]) => void;
   onStyleChange: (next: QRStyleConfig) => void;
   exportResolution: number;
   onExportResolutionChange: (size: number) => void;
   onExportPng: () => void;
   onExportSvg: () => void;
+  onOpenPrintModal: () => void;
   onCopyPng: () => Promise<void>;
   onSaveToHistory: () => void;
   onVerificationUpdate: (result: ScanVerificationResult) => void;
@@ -44,15 +49,19 @@ type DragMode = 'move' | 'resize' | 'rotate';
 
 export function QRPreviewStage({
   config,
-  loadedLogoImage,
+  loadedLogos,
+  loadedBgImage,
+  selectedLayerId,
+  onSelectLayer,
   backdrop,
   onBackdropChange,
-  onLogoChange,
+  onUpdateLogos,
   onStyleChange,
   exportResolution,
   onExportResolutionChange,
   onExportPng,
   onExportSvg,
+  onOpenPrintModal,
   onCopyPng,
   onSaveToHistory,
   onVerificationUpdate,
@@ -63,12 +72,15 @@ export function QRPreviewStage({
   const layoutRef = useRef<QRLayoutMetrics>(
     getOuterFrameLayout(config.outerFrame, 720)
   );
-  const dragModeRef = useRef<DragMode | null>(null);
+  const dragStateRef = useRef<{ mode: DragMode; layerId: string } | null>(null);
 
   const [verification, setVerification] = useState<ScanVerificationResult | null>(
     null
   );
-  const [activeDragMode, setActiveDragMode] = useState<DragMode | null>(null);
+  const [activeDrag, setActiveDrag] = useState<{
+    mode: DragMode;
+    layerId: string;
+  } | null>(null);
   const [snapGuides, setSnapGuides] = useState<{ x: boolean; y: boolean }>({
     x: false,
     y: false,
@@ -86,30 +98,31 @@ export function QRPreviewStage({
       canvas,
       config,
       baseWidth,
-      loadedLogoImage
+      loadedLogos,
+      loadedBgImage
     );
     matrixSizeRef.current = matrix.size;
     layoutRef.current = layout;
 
     const timer = window.setTimeout(() => {
-      const result = verifyQRScannability(config, loadedLogoImage);
+      const result = verifyQRScannability(config, loadedLogos, loadedBgImage);
       setVerification(result);
       onVerificationUpdate(result);
     }, 60);
 
     return () => window.clearTimeout(timer);
-  }, [config, loadedLogoImage, onVerificationUpdate]);
+  }, [config, loadedLogos, loadedBgImage, onVerificationUpdate]);
 
-  const logoActive = Boolean(config.logo.enabled && config.logo.dataUrl);
+  const activeLayers = config.logos.filter((l) => l.enabled && l.dataUrl);
+  const selectedLayer =
+    activeLayers.find((l) => l.id === selectedLayerId) ?? activeLayers[0] ?? null;
 
-  // Compute exact QR matrix geometry relative to stageBox
   const layout = getOuterFrameLayout(config.outerFrame, 720);
   const mCount = verification?.moduleCount ?? matrixSizeRef.current;
   const totalModules = mCount + config.style.quietZone * 2;
   const quietFrac = config.style.quietZone / totalModules;
   const matrixFrac = mCount / totalModules;
 
-  // Matrix rectangle inside normalized [0..1] stageBox
   const matrixLeftPct =
     ((layout.qrX + layout.qrSize * quietFrac) / layout.canvasWidth) * 100;
   const matrixTopPct =
@@ -118,14 +131,11 @@ export function QRPreviewStage({
   const matrixHeightPct =
     ((layout.qrSize * matrixFrac) / layout.canvasHeight) * 100;
 
-  const overlayLeftPct = matrixLeftPct + (config.logo.x / 100) * matrixWidthPct;
-  const overlayTopPct = matrixTopPct + (config.logo.y / 100) * matrixHeightPct;
-
-  const aspect = Math.max(0.25, Math.min(4, config.logo.aspectRatio || 1));
-  const overlayWidthPct =
-    (config.logo.size / 100) * matrixWidthPct * (aspect >= 1 ? 1 : aspect);
-  const overlayHeightPct =
-    (config.logo.size / 100) * matrixHeightPct * (aspect >= 1 ? 1 / aspect : 1);
+  const updateLayerById = (id: string, patch: Partial<QRLogoLayer>) => {
+    onUpdateLogos(
+      config.logos.map((l) => (l.id === id ? { ...l, ...patch } : l))
+    );
+  };
 
   const getPointerMatrixCoords = (clientX: number, clientY: number) => {
     const el = stageBoxRef.current;
@@ -142,14 +152,18 @@ export function QRPreviewStage({
       mTop,
       mW,
       mH,
-      clientX,
-      clientY,
     };
   };
 
-  const applyDrag = (clientX: number, clientY: number, mode: DragMode) => {
+  const applyDrag = (
+    clientX: number,
+    clientY: number,
+    mode: DragMode,
+    layerId: string
+  ) => {
+    const layer = config.logos.find((l) => l.id === layerId);
     const coords = getPointerMatrixCoords(clientX, clientY);
-    if (!coords) return;
+    if (!coords || !layer) return;
 
     if (mode === 'move') {
       let pctX = Math.max(8, Math.min(92, coords.pctX));
@@ -161,84 +175,91 @@ export function QRPreviewStage({
       if (snapY) pctY = 50;
 
       setSnapGuides({ x: snapX, y: snapY });
-      onLogoChange({
-        ...config.logo,
+      updateLayerById(layerId, {
         x: Math.round(pctX * 10) / 10,
         y: Math.round(pctY * 10) / 10,
       });
     } else if (mode === 'resize') {
-      const logoCenterX = coords.mLeft + (config.logo.x / 100) * coords.mW;
-      const logoCenterY = coords.mTop + (config.logo.y / 100) * coords.mH;
+      const logoCenterX = coords.mLeft + (layer.x / 100) * coords.mW;
+      const logoCenterY = coords.mTop + (layer.y / 100) * coords.mH;
       const dx = Math.abs(clientX - logoCenterX);
       const dy = Math.abs(clientY - logoCenterY);
       const dist = Math.max(dx, dy) * 2;
       const newSize = Math.round(
         Math.max(10, Math.min(40, (dist / coords.mW) * 100))
       );
-      onLogoChange({
-        ...config.logo,
-        size: newSize,
-      });
+      updateLayerById(layerId, { size: newSize });
     } else if (mode === 'rotate') {
-      const logoCenterX = coords.mLeft + (config.logo.x / 100) * coords.mW;
-      const logoCenterY = coords.mTop + (config.logo.y / 100) * coords.mH;
+      const logoCenterX = coords.mLeft + (layer.x / 100) * coords.mW;
+      const logoCenterY = coords.mTop + (layer.y / 100) * coords.mH;
       const rad = Math.atan2(clientX - logoCenterX, logoCenterY - clientY);
       let deg = Math.round((rad * 180) / Math.PI);
       if (Math.abs(deg) <= 4) deg = 0;
       else if (Math.abs(deg - 90) <= 4) deg = 90;
       else if (Math.abs(deg + 90) <= 4) deg = -90;
       else if (Math.abs(Math.abs(deg) - 180) <= 4) deg = 180;
-      onLogoChange({
-        ...config.logo,
-        rotation: deg,
-      });
+      updateLayerById(layerId, { rotation: deg });
     }
   };
 
   const startDrag = (
     e: React.PointerEvent<HTMLElement>,
-    mode: DragMode
+    mode: DragMode,
+    layerId: string
   ) => {
-    if (!logoActive) return;
     e.stopPropagation();
+    onSelectLayer(layerId);
     stageBoxRef.current?.setPointerCapture(e.pointerId);
-    dragModeRef.current = mode;
-    setActiveDragMode(mode);
+    dragStateRef.current = { mode, layerId };
+    setActiveDrag({ mode, layerId });
     if (mode === 'move') {
-      applyDrag(e.clientX, e.clientY, mode);
+      applyDrag(e.clientX, e.clientY, mode, layerId);
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragModeRef.current) return;
-    applyDrag(e.clientX, e.clientY, dragModeRef.current);
+    if (!dragStateRef.current) return;
+    applyDrag(
+      e.clientX,
+      e.clientY,
+      dragStateRef.current.mode,
+      dragStateRef.current.layerId
+    );
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragModeRef.current) return;
+    if (!dragStateRef.current) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    dragModeRef.current = null;
-    setActiveDragMode(null);
+    dragStateRef.current = null;
+    setActiveDrag(null);
     setSnapGuides({ x: false, y: false });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!logoActive) return;
+    if (!selectedLayer) return;
     const step = e.shiftKey ? 5 : 1;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      onLogoChange({ ...config.logo, x: Math.max(8, config.logo.x - step) });
+      updateLayerById(selectedLayer.id, {
+        x: Math.max(8, selectedLayer.x - step),
+      });
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      onLogoChange({ ...config.logo, x: Math.min(92, config.logo.x + step) });
+      updateLayerById(selectedLayer.id, {
+        x: Math.min(92, selectedLayer.x + step),
+      });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      onLogoChange({ ...config.logo, y: Math.max(8, config.logo.y - step) });
+      updateLayerById(selectedLayer.id, {
+        y: Math.max(8, selectedLayer.y - step),
+      });
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      onLogoChange({ ...config.logo, y: Math.min(92, config.logo.y + step) });
+      updateLayerById(selectedLayer.id, {
+        y: Math.min(92, selectedLayer.y + step),
+      });
     }
   };
 
@@ -288,27 +309,32 @@ export function QRPreviewStage({
           ))}
         </div>
 
-        {logoActive && (
+        {activeLayers.length > 0 && (
           <div className="flex items-center gap-2 text-xs text-slate-600">
             <Move className="w-3.5 h-3.5 text-blue-700 shrink-0" />
             <span className="whitespace-nowrap">
-              Glisser · Poignée coin = taille · Poignée haut = rotation
+              Glisser · Coin = taille · Haut = rotation
             </span>
-            {(Math.abs(config.logo.x - 50) > 0.5 ||
-              Math.abs(config.logo.y - 50) > 0.5 ||
-              config.logo.rotation !== 0) && (
-              <button
-                type="button"
-                onClick={() =>
-                  onLogoChange({ ...config.logo, x: 50, y: 50, rotation: 0 })
-                }
-                title="Recentrer le logo"
-                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Centrer</span>
-              </button>
-            )}
+            {selectedLayer &&
+              (Math.abs(selectedLayer.x - 50) > 0.5 ||
+                Math.abs(selectedLayer.y - 50) > 0.5 ||
+                selectedLayer.rotation !== 0) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLayerById(selectedLayer.id, {
+                      x: 50,
+                      y: 50,
+                      rotation: 0,
+                    })
+                  }
+                  title="Recentrer le calque sélectionné"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Centrer</span>
+                </button>
+              )}
           </div>
         )}
       </div>
@@ -319,18 +345,15 @@ export function QRPreviewStage({
       >
         <div
           ref={stageBoxRef}
-          tabIndex={logoActive ? 0 : -1}
+          tabIndex={activeLayers.length > 0 ? 0 : -1}
           onKeyDown={handleKeyDown}
-          onPointerDown={(e) => startDrag(e, 'move')}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           style={{
             aspectRatio: `${layout.canvasWidth} / ${layout.canvasHeight}`,
           }}
-          className={`group relative w-full max-w-[390px] select-none touch-none rounded-xl shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-            logoActive ? 'cursor-grab active:cursor-grabbing' : ''
-          }`}
+          className="group relative w-full max-w-[390px] select-none touch-none rounded-xl shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           <canvas
             ref={canvasRef}
@@ -339,7 +362,7 @@ export function QRPreviewStage({
           />
 
           {/* Snap Crosshair Guides while moving */}
-          {activeDragMode === 'move' && snapGuides.x && (
+          {activeDrag?.mode === 'move' && snapGuides.x && (
             <div
               aria-hidden="true"
               style={{
@@ -350,7 +373,7 @@ export function QRPreviewStage({
               className="pointer-events-none absolute -translate-x-px w-px bg-blue-600/80"
             />
           )}
-          {activeDragMode === 'move' && snapGuides.y && (
+          {activeDrag?.mode === 'move' && snapGuides.y && (
             <div
               aria-hidden="true"
               style={{
@@ -362,53 +385,69 @@ export function QRPreviewStage({
             />
           )}
 
-          {/* Direct Manipulation Transform Gizmo */}
-          {logoActive && (
-            <div
-              style={{
-                left: `${overlayLeftPct}%`,
-                top: `${overlayTopPct}%`,
-                width: `${overlayWidthPct}%`,
-                height: `${overlayHeightPct}%`,
-                transform: `translate(-50%, -50%) rotate(${config.logo.rotation}deg)`,
-              }}
-              className={`absolute rounded-lg transition-opacity ${
-                activeDragMode
-                  ? 'ring-2 ring-blue-600 bg-blue-500/10 opacity-100'
-                  : 'ring-1 ring-blue-600/0 group-hover:ring-blue-600/70 group-focus-visible:ring-blue-600/80 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-              }`}
-            >
-              {/* Top Rotation Knob */}
-              <button
-                type="button"
-                aria-label="Pivoter le logo"
-                onPointerDown={(e) => startDrag(e, 'rotate')}
-                className="absolute -top-6 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-blue-600 shadow-xs cursor-ew-resize flex items-center justify-center"
-              />
+          {/* Direct Manipulation Transform Gizmos for All Active Layers */}
+          {activeLayers.map((layer) => {
+            const isSelected = layer.id === selectedLayer?.id;
+            const isDraggingThis = activeDrag?.layerId === layer.id;
+            const leftPct = matrixLeftPct + (layer.x / 100) * matrixWidthPct;
+            const topPct = matrixTopPct + (layer.y / 100) * matrixHeightPct;
+            const aspect = Math.max(0.25, Math.min(4, layer.aspectRatio || 1));
+            const widthPct =
+              (layer.size / 100) * matrixWidthPct * (aspect >= 1 ? 1 : aspect);
+            const heightPct =
+              (layer.size / 100) * matrixHeightPct * (aspect >= 1 ? 1 / aspect : 1);
+
+            return (
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-px w-px h-2.5 bg-blue-600"
-              />
+                key={layer.id}
+                onPointerDown={(e) => startDrag(e, 'move', layer.id)}
+                style={{
+                  left: `${leftPct}%`,
+                  top: `${topPct}%`,
+                  width: `${widthPct}%`,
+                  height: `${heightPct}%`,
+                  transform: `translate(-50%, -50%) rotate(${layer.rotation}deg)`,
+                }}
+                className={`absolute rounded-lg cursor-grab active:cursor-grabbing transition-opacity ${
+                  isDraggingThis
+                    ? 'ring-2 ring-blue-600 bg-blue-500/10 opacity-100 z-20'
+                    : isSelected
+                    ? 'ring-1 ring-blue-600/0 group-hover:ring-blue-600/80 opacity-0 group-hover:opacity-100 z-10'
+                    : 'ring-1 ring-slate-400/0 group-hover:ring-slate-500/60 opacity-0 group-hover:opacity-80 z-10'
+                }`}
+              >
+                {isSelected && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Pivoter le logo"
+                      onPointerDown={(e) => startDrag(e, 'rotate', layer.id)}
+                      className="absolute -top-6 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-blue-600 shadow-xs cursor-ew-resize"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-px w-px h-2.5 bg-blue-600"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Redimensionner le logo"
+                      onPointerDown={(e) => startDrag(e, 'resize', layer.id)}
+                      className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs bg-white border-2 border-blue-600 shadow-xs cursor-nwse-resize"
+                    />
+                  </>
+                )}
 
-              {/* Bottom-Right Resize Handle */}
-              <button
-                type="button"
-                aria-label="Redimensionner le logo"
-                onPointerDown={(e) => startDrag(e, 'resize')}
-                className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs bg-white border-2 border-blue-600 shadow-xs cursor-nwse-resize"
-              />
-
-              {/* Live HUD Tooltip while dragging */}
-              {activeDragMode && (
-                <div className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-mono tabular-nums whitespace-nowrap shadow-sm">
-                  {activeDragMode === 'move' &&
-                    `${Math.round(config.logo.x)}% · ${Math.round(config.logo.y)}%`}
-                  {activeDragMode === 'resize' && `${config.logo.size}%`}
-                  {activeDragMode === 'rotate' && `${config.logo.rotation}°`}
-                </div>
-              )}
-            </div>
-          )}
+                {isDraggingThis && activeDrag && (
+                  <div className="pointer-events-none absolute -bottom-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-mono tabular-nums whitespace-nowrap shadow-sm">
+                    {activeDrag.mode === 'move' &&
+                      `${Math.round(layer.x)}% · ${Math.round(layer.y)}%`}
+                    {activeDrag.mode === 'resize' && `${layer.size}%`}
+                    {activeDrag.mode === 'rotate' && `${layer.rotation}°`}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -427,11 +466,11 @@ export function QRPreviewStage({
             <span>
               Contraste {verification ? `${verification.contrastRatio}:1` : '—'}
             </span>
-            {logoActive && verification && (
+            {activeLayers.length > 0 && verification && (
               <>
                 <span aria-hidden="true">·</span>
                 <span>
-                  Logo {Math.round(config.logo.x)}% / {Math.round(config.logo.y)}% (
+                  {activeLayers.length} calque{activeLayers.length > 1 ? 's' : ''} (
                   {verification.logoCoveragePct}%)
                 </span>
               </>
@@ -490,11 +529,11 @@ export function QRPreviewStage({
                     <span>Correction H</span>
                   </button>
                 )}
-                {verification.touchesFinder && (
+                {verification.touchesFinder && selectedLayer && (
                   <button
                     type="button"
                     onClick={() =>
-                      onLogoChange({ ...config.logo, x: 50, y: 50 })
+                      updateLayerById(selectedLayer.id, { x: 50, y: 50 })
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 text-slate-900 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                   >
@@ -502,10 +541,12 @@ export function QRPreviewStage({
                     <span>Recentrer</span>
                   </button>
                 )}
-                {logoActive && config.logo.size > 24 && !verification.scannable && (
+                {selectedLayer && selectedLayer.size > 24 && !verification.scannable && (
                   <button
                     type="button"
-                    onClick={() => onLogoChange({ ...config.logo, size: 22 })}
+                    onClick={() =>
+                      updateLayerById(selectedLayer.id, { size: 22 })
+                    }
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 text-slate-900 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                   >
                     <span>Réduire à 22%</span>
@@ -516,7 +557,7 @@ export function QRPreviewStage({
           </div>
         )}
 
-        {/* Export & Save Bar */}
+        {/* Export & Print Sheet Bar */}
         <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <label
@@ -577,11 +618,20 @@ export function QRPreviewStage({
 
             <button
               type="button"
+              onClick={onOpenPrintModal}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Planche PDF A4</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onExportSvg}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>SVG vectoriel</span>
+              <span>SVG</span>
             </button>
 
             <button

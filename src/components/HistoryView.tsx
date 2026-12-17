@@ -2,9 +2,13 @@ import { useState } from 'react';
 import { Trash2, FolderOpen, Search, Plus } from 'lucide-react';
 import { SavedQRProject } from '../types/qr';
 import { getPayloadSummary } from '../utils/qrPayload';
+import { DiscordAuthState, DiscordConnectCard } from './DiscordConnectCard';
 
 interface HistoryViewProps {
   items: SavedQRProject[];
+  auth: DiscordAuthState;
+  onConnected: () => void;
+  onLogout: () => Promise<void>;
   onLoad: (project: SavedQRProject) => void;
   onDelete: (id: string) => void;
   onGoToEditor: () => void;
@@ -12,6 +16,9 @@ interface HistoryViewProps {
 
 export function HistoryView({
   items,
+  auth,
+  onConnected,
+  onLogout,
   onLoad,
   onDelete,
   onGoToEditor,
@@ -30,14 +37,16 @@ export function HistoryView({
   });
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
             Historique des créations
           </h1>
           <p className="mt-2 text-sm sm:text-base text-slate-600">
-            Retrouvez vos QR codes sauvegardés localement avec leur configuration de logo et de style.
+            {auth.connected
+              ? 'Vos QR codes sont sauvegardés sur votre compte Discord et disponibles à chaque connexion.'
+              : 'Vos QR codes sont conservés localement dans votre navigateur. Connectez Discord pour les synchroniser.'}
           </p>
         </div>
 
@@ -54,6 +63,12 @@ export function HistoryView({
           </div>
         )}
       </div>
+
+      <DiscordConnectCard
+        auth={auth}
+        onConnected={onConnected}
+        onLogout={onLogout}
+      />
 
       {items.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center max-w-lg mx-auto">

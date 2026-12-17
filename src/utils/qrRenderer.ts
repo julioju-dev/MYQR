@@ -2,7 +2,7 @@ import QRCode from 'qrcode';
 import jsQR from 'jsqr';
 import {
   QROuterFrameConfig,
-  QRLogoConfig,
+  QRLogoLayer,
   QRProjectConfig,
   QRStyleConfig,
   ScanVerificationResult,
@@ -95,7 +95,7 @@ export function createQRMatrix(
   payload: string,
   errorCorrection: QRStyleConfig['errorCorrection']
 ): QRMatrixInfo {
-  const qr = QRCode.create(payload || 'https://myqr.fr', {
+  const qr = QRCode.create(payload || 'https://myqr.julioju.com', {
     errorCorrectionLevel: errorCorrection,
   });
   return {
@@ -111,8 +111,8 @@ function isFinderModule(r: number, c: number, size: number): boolean {
   return false;
 }
 
-function getLogoMetrics(
-  logo: QRLogoConfig,
+export function getLogoMetrics(
+  logo: QRLogoLayer,
   matrixPx: number,
   offsetX: number,
   offsetY: number
@@ -139,7 +139,7 @@ function isPointInsideLogoMask(
   px: number,
   py: number,
   metrics: ReturnType<typeof getLogoMetrics>,
-  frameShape: QRLogoConfig['frameShape']
+  frameShape: QRLogoLayer['frameShape']
 ): boolean {
   const dx = px - metrics.cx;
   const dy = py - metrics.cy;
@@ -159,16 +159,20 @@ function isPointInsideLogoMask(
   return Math.abs(lx) <= hw && Math.abs(ly) <= hh;
 }
 
-function checkLogoTouchesFinder(
-  logo: QRLogoConfig,
+function checkLogosCoverage(
+  logos: QRLogoLayer[],
   matrixSize: number
 ): { touchesFinder: boolean; coveragePct: number } {
-  if (!logo.enabled || !logo.dataUrl) {
+  const activeLogos = logos.filter((l) => l.enabled && l.dataUrl);
+  if (activeLogos.length === 0) {
     return { touchesFinder: false, coveragePct: 0 };
   }
   const virtualMatrixPx = 1000;
   const mSize = virtualMatrixPx / matrixSize;
-  const metrics = getLogoMetrics(logo, virtualMatrixPx, 0, 0);
+  const metricsList = activeLogos.map((logo) => ({
+    logo,
+    metrics: getLogoMetrics(logo, virtualMatrixPx, 0, 0),
+  }));
 
   let coveredTotal = 0;
   let touchesFinder = false;
@@ -177,7 +181,10 @@ function checkLogoTouchesFinder(
     for (let c = 0; c < matrixSize; c++) {
       const cx = (c + 0.5) * mSize;
       const cy = (r + 0.5) * mSize;
-      if (isPointInsideLogoMask(cx, cy, metrics, logo.frameShape)) {
+      const covered = metricsList.some(({ logo, metrics }) =>
+        isPointInsideLogoMask(cx, cy, metrics, logo.frameShape)
+      );
+      if (covered) {
         coveredTotal++;
         if (isFinderModule(r, c, matrixSize)) {
           touchesFinder = true;
@@ -186,7 +193,8 @@ function checkLogoTouchesFinder(
     }
   }
 
-  const coveragePct = Math.round((coveredTotal / (matrixSize * matrixSize)) * 1000) / 10;
+  const coveragePct =
+    Math.round((coveredTotal / (matrixSize * matrixSize)) * 1000) / 10;
   return { touchesFinder, coveragePct };
 }
 
@@ -335,12 +343,13 @@ export function renderQRToCanvas(
   canvas: HTMLCanvasElement,
   config: QRProjectConfig,
   baseWidth: number,
-  loadedLogoImage: HTMLImageElement | null,
+  loadedLogos: Record<string, HTMLImageElement>,
+  loadedBgImage: HTMLImageElement | null,
   options?: { forceOpaqueBgForScan?: boolean; ignoreOuterFrame?: boolean }
 ): { matrix: QRMatrixInfo; layout: QRLayoutMetrics } {
   const payload = buildQRPayload(config.content);
   const matrix = createQRMatrix(payload, config.style.errorCorrection);
-  const { style, logo } = config;
+  const { style, logos, bgImage } = config;
   const outerFrame = options?.ignoreOuterFrame ? undefined : config.outerFrame;
   const layout = getOuterFrameLayout(outerFrame, baseWidth);
 
@@ -367,21 +376,50 @@ export function renderQRToCanvas(
   }
 
   // QR area background
+  ctx.save();
+  if (frameStyle === 'card') {
+    const qrR = layout.qrSize * 0.04;
+    drawRoundedRectPath(ctx, layout.qrX, layout.qrY, layout.qrSize, layout.qrSize, [
+      qrR,
+      qrR,
+      qrR,
+      qrR,
+    ]);
+    ctx.clip();
+  } else {
+    ctx.beginPath();
+    ctx.rect(layout.qrX, layout.qrY, layout.qrSize, layout.qrSize);
+    ctx.clip();
+  }
+
   if (!style.transparentBg || options?.forceOpaqueBgForScan) {
     ctx.fillStyle = style.transparentBg ? '#FFFFFF' : style.bgColor;
-    if (frameStyle === 'card') {
-      const qrR = layout.qrSize * 0.04;
-      drawRoundedRectPath(ctx, layout.qrX, layout.qrY, layout.qrSize, layout.qrSize, [
-        qrR,
-        qrR,
-        qrR,
-        qrR,
-      ]);
-      ctx.fill();
-    } else {
+    ctx.fillRect(layout.qrX, layout.qrY, layout.qrSize, layout.qrSize);
+  }
+
+  // Optional Background Image inside QR area
+  if (bgImage?.enabled && bgImage.dataUrl && loadedBgImage) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.1, Math.min(1, bgImage.opacity / 100));
+    const iw = loadedBgImage.naturalWidth || loadedBgImage.width || 1;
+    const ih = loadedBgImage.naturalHeight || loadedBgImage.height || 1;
+    const scale = Math.max(layout.qrSize / iw, layout.qrSize / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = layout.qrX + (layout.qrSize - dw) / 2;
+    const dy = layout.qrY + (layout.qrSize - dh) / 2;
+    ctx.drawImage(loadedBgImage, dx, dy, dw, dh);
+    ctx.restore();
+
+    if (bgImage.washOpacity > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(0.9, bgImage.washOpacity / 100));
+      ctx.fillStyle = style.transparentBg ? '#FFFFFF' : style.bgColor;
       ctx.fillRect(layout.qrX, layout.qrY, layout.qrSize, layout.qrSize);
+      ctx.restore();
     }
   }
+  ctx.restore();
 
   // Outer banner for bottom-tag / top-tag / card
   if (frameStyle !== 'none' && outerFrame) {
@@ -455,10 +493,11 @@ export function renderQRToCanvas(
   }
 
   const eyeFill = style.customEyeColor ? style.eyeColor : fgFill;
-  const logoActive = Boolean(logo.enabled && logo.dataUrl);
-  const logoMetrics = logoActive
-    ? getLogoMetrics(logo, matrixPx, offsetX, offsetY)
-    : null;
+  const activeLogos = logos.filter((l) => l.enabled && l.dataUrl);
+  const logoMetricsList = activeLogos.map((logo) => ({
+    logo,
+    metrics: getLogoMetrics(logo, matrixPx, offsetX, offsetY),
+  }));
 
   const isDark = (r: number, c: number) => {
     if (r < 0 || c < 0 || r >= matrix.size || c >= matrix.size) return false;
@@ -466,10 +505,13 @@ export function renderQRToCanvas(
   };
 
   const isExcavated = (r: number, c: number) => {
-    if (!logoMetrics || !logo.excavate) return false;
+    if (logoMetricsList.length === 0) return false;
     const cx = offsetX + (c + 0.5) * m;
     const cy = offsetY + (r + 0.5) * m;
-    return isPointInsideLogoMask(cx, cy, logoMetrics, logo.frameShape);
+    return logoMetricsList.some(
+      ({ logo, metrics }) =>
+        logo.excavate && isPointInsideLogoMask(cx, cy, metrics, logo.frameShape)
+    );
   };
 
   // Draw 3 Finder patterns
@@ -552,9 +594,10 @@ export function renderQRToCanvas(
     }
   }
 
-  // Draw Logo Incrustation
-  if (logoActive && logoMetrics) {
-    const { cx, cy, w, h, pad, rad } = logoMetrics;
+  // Draw Multi-Layer Logo Incrustations in layer order
+  for (const { logo, metrics } of logoMetricsList) {
+    const { cx, cy, w, h, pad, rad } = metrics;
+    const loadedImg = loadedLogos[logo.id] || null;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(rad);
@@ -583,7 +626,7 @@ export function renderQRToCanvas(
       }
     }
 
-    if (loadedLogoImage) {
+    if (loadedImg) {
       ctx.save();
       if (logo.frameShape === 'circle') {
         const r = Math.max(w, h) / 2;
@@ -600,7 +643,7 @@ export function renderQRToCanvas(
         ]);
         ctx.clip();
       }
-      ctx.drawImage(loadedLogoImage, -w / 2, -h / 2, w, h);
+      ctx.drawImage(loadedImg, -w / 2, -h / 2, w, h);
       ctx.restore();
     }
 
@@ -612,7 +655,8 @@ export function renderQRToCanvas(
 
 export function verifyQRScannability(
   config: QRProjectConfig,
-  loadedLogoImage: HTMLImageElement | null
+  loadedLogos: Record<string, HTMLImageElement>,
+  loadedBgImage: HTMLImageElement | null
 ): ScanVerificationResult {
   const testCanvas = document.createElement('canvas');
   const testSize = 440;
@@ -620,7 +664,8 @@ export function verifyQRScannability(
     testCanvas,
     config,
     testSize,
-    loadedLogoImage,
+    loadedLogos,
+    loadedBgImage,
     {
       forceOpaqueBgForScan: true,
       ignoreOuterFrame: true,
@@ -639,8 +684,8 @@ export function verifyQRScannability(
     }
   }
 
-  const { touchesFinder, coveragePct } = checkLogoTouchesFinder(
-    config.logo,
+  const { touchesFinder, coveragePct } = checkLogosCoverage(
+    config.logos,
     matrix.size
   );
   const effectiveBg = config.style.transparentBg ? '#FFFFFF' : config.style.bgColor;
@@ -650,20 +695,23 @@ export function verifyQRScannability(
   if (!decodedText) {
     if (touchesFinder) {
       warning =
-        'Le logo recouvre un coin de repérage (œil). Déplacez-le ou réduisez sa taille.';
+        'Un logo recouvre un coin de repérage (œil). Déplacez-le ou réduisez sa taille.';
+    } else if (config.bgImage?.enabled && config.bgImage.washOpacity < 35) {
+      warning =
+        'L’image de fond réduit la lisibilité. Augmentez le voile de contraste.';
     } else if (contrastRatio < 3) {
       warning =
         'Contraste trop faible entre les modules et le fond pour garantir la lecture.';
     } else if (coveragePct > 28) {
       warning =
-        'Surface du logo trop importante. Passez en correction H ou réduisez la taille du logo.';
+        'Surface des logos trop importante. Passez en correction H ou réduisez leur taille.';
     } else {
       warning =
         'Le code n’a pas pu être décodé. Essayez d’augmenter la correction d’erreur (H) ou d’ajuster le logo.';
     }
   } else if (touchesFinder) {
     warning =
-      'Attention : le logo frôle un coin de repérage. Certains lecteurs peuvent être plus lents.';
+      'Attention : un logo frôle un coin de repérage. Certains lecteurs peuvent être plus lents.';
   } else if (contrastRatio < 4.5) {
     warning =
       'Contraste modéré : privilégiez un contraste ≥ 4,5:1 pour l’impression.';
@@ -772,7 +820,7 @@ function escapeXml(text: string): string {
 export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string {
   const payload = buildQRPayload(config.content);
   const matrix = createQRMatrix(payload, config.style.errorCorrection);
-  const { style, logo, outerFrame } = config;
+  const { style, logos, bgImage, outerFrame } = config;
   const layout = getOuterFrameLayout(outerFrame, baseWidth);
 
   const totalModules = matrix.size + style.quietZone * 2;
@@ -796,10 +844,11 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
   }
 
   const eyeRef = style.customEyeColor ? style.eyeColor : fgRef;
-  const logoActive = Boolean(logo.enabled && logo.dataUrl);
-  const logoMetrics = logoActive
-    ? getLogoMetrics(logo, matrixPx, offsetX, offsetY)
-    : null;
+  const activeLogos = logos.filter((l) => l.enabled && l.dataUrl);
+  const logoMetricsList = activeLogos.map((logo) => ({
+    logo,
+    metrics: getLogoMetrics(logo, matrixPx, offsetX, offsetY),
+  }));
 
   const isDark = (r: number, c: number) => {
     if (r < 0 || c < 0 || r >= matrix.size || c >= matrix.size) return false;
@@ -807,10 +856,13 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
   };
 
   const isExcavated = (r: number, c: number) => {
-    if (!logoMetrics || !logo.excavate) return false;
+    if (logoMetricsList.length === 0) return false;
     const cx = offsetX + (c + 0.5) * m;
     const cy = offsetY + (r + 0.5) * m;
-    return isPointInsideLogoMask(cx, cy, logoMetrics, logo.frameShape);
+    return logoMetricsList.some(
+      ({ logo, metrics }) =>
+        logo.excavate && isPointInsideLogoMask(cx, cy, metrics, logo.frameShape)
+    );
   };
 
   const pathParts: string[] = [];
@@ -870,9 +922,10 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
     }
   }
 
-  let logoSvg = '';
-  if (logoActive && logoMetrics && logo.dataUrl) {
-    const { cx, cy, w, h, pad } = logoMetrics;
+  let logosSvg = '';
+  logoMetricsList.forEach(({ logo, metrics }, index) => {
+    if (!logo.dataUrl) return;
+    const { cx, cy, w, h, pad } = metrics;
     const bw = w + pad * 2;
     const bh = h + pad * 2;
     const opacity = (Math.max(20, Math.min(100, logo.opacity)) / 100).toFixed(2);
@@ -886,24 +939,25 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
       backing = `<rect x="${(-bw / 2).toFixed(2)}" y="${(-bh / 2).toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" fill="${logo.frameColor}" />`;
     }
 
+    const clipId = `qrLogoClip_${index}`;
     let clipAttr = '';
     if (logo.frameShape === 'circle') {
       const r = Math.max(w, h) / 2;
-      defs += `<clipPath id="qrLogoClip"><circle cx="0" cy="0" r="${r.toFixed(2)}" /></clipPath>`;
-      clipAttr = ' clip-path="url(#qrLogoClip)"';
+      defs += `<clipPath id="${clipId}"><circle cx="0" cy="0" r="${r.toFixed(2)}" /></clipPath>`;
+      clipAttr = ` clip-path="url(#${clipId})"`;
     } else if (logo.frameShape === 'rounded') {
       const c = Math.min(w, h) * 0.14;
-      defs += `<clipPath id="qrLogoClip"><rect x="${(-w / 2).toFixed(2)}" y="${(-h / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${c.toFixed(2)}" /></clipPath>`;
-      clipAttr = ' clip-path="url(#qrLogoClip)"';
+      defs += `<clipPath id="${clipId}"><rect x="${(-w / 2).toFixed(2)}" y="${(-h / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${c.toFixed(2)}" /></clipPath>`;
+      clipAttr = ` clip-path="url(#${clipId})"`;
     }
 
     const safeHref = logo.dataUrl.replace(/"/g, '&quot;');
-    logoSvg = `
+    logosSvg += `
   <g transform="translate(${cx.toFixed(2)}, ${cy.toFixed(2)}) rotate(${logo.rotation})" opacity="${opacity}">
     ${backing}
     <image href="${safeHref}" x="${(-w / 2).toFixed(2)}" y="${(-h / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" preserveAspectRatio="none"${clipAttr} />
   </g>`;
-  }
+  });
 
   let frameSvg = '';
   const frameStyle = outerFrame?.style ?? 'none';
@@ -919,6 +973,20 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
     } else {
       frameSvg += `<rect x="${layout.qrX}" y="${layout.qrY}" width="${layout.qrSize}" height="${layout.qrSize}" fill="${style.bgColor}" />`;
     }
+  }
+
+  let bgImageSvg = '';
+  if (bgImage?.enabled && bgImage.dataUrl) {
+    const bgClipId = 'qrBgClip';
+    const qrR = frameStyle === 'card' ? (layout.qrSize * 0.04).toFixed(2) : '0';
+    defs += `<clipPath id="${bgClipId}"><rect x="${layout.qrX}" y="${layout.qrY}" width="${layout.qrSize}" height="${layout.qrSize}" rx="${qrR}" /></clipPath>`;
+    const bgOp = (Math.max(10, Math.min(100, bgImage.opacity)) / 100).toFixed(2);
+    const washOp = (Math.max(0, Math.min(90, bgImage.washOpacity)) / 100).toFixed(2);
+    const safeBgHref = bgImage.dataUrl.replace(/"/g, '&quot;');
+    bgImageSvg = `<g clip-path="url(#${bgClipId})">
+      <image href="${safeBgHref}" x="${layout.qrX}" y="${layout.qrY}" width="${layout.qrSize}" height="${layout.qrSize}" preserveAspectRatio="xMidYMid slice" opacity="${bgOp}" />
+      ${bgImage.washOpacity > 0 ? `<rect x="${layout.qrX}" y="${layout.qrY}" width="${layout.qrSize}" height="${layout.qrSize}" fill="${style.transparentBg ? '#FFFFFF' : style.bgColor}" opacity="${washOp}" />` : ''}
+    </g>`;
   }
 
   let bannerSvg = '';
@@ -938,10 +1006,11 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.canvasWidth} ${layout.canvasHeight}" width="${layout.canvasWidth}" height="${layout.canvasHeight}">
   ${defs ? `<defs>${defs}</defs>` : ''}
   ${frameSvg}
+  ${bgImageSvg}
   ${bannerSvg}
   ${finderSvgElements(offsetX, offsetY, m, style, eyeRef)}
   ${finderSvgElements(offsetX + (matrix.size - 7) * m, offsetY, m, style, eyeRef)}
   ${finderSvgElements(offsetX, offsetY + (matrix.size - 7) * m, m, style, eyeRef)}
-  <path fill="${fgRef}" d="${pathParts.join('')}" />${logoSvg}
+  <path fill="${fgRef}" d="${pathParts.join('')}" />${logosSvg}
 </svg>`;
 }

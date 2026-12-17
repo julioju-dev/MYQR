@@ -10,15 +10,21 @@ import {
 import {
   CanvasBackdrop,
   EditorSection,
+  QRLogoLayer,
   QRProjectConfig,
   SavedQRProject,
   ScanVerificationResult,
   WorkspaceTab,
 } from './types/qr';
-import { DEFAULT_QR_CONFIG, getPayloadSummary } from './utils/qrPayload';
+import {
+  createEmptyLogoLayer,
+  DEFAULT_QR_CONFIG,
+  getPayloadSummary,
+} from './utils/qrPayload';
 import { generateQRSVG, renderQRToCanvas } from './utils/qrRenderer';
 import { QRTemplatePreset } from './data/presets';
 import { TopBar } from './components/TopBar';
+import { HomeView } from './components/HomeView';
 import { ContentPanel } from './components/ContentPanel';
 import { LogoStudioPanel } from './components/LogoStudioPanel';
 import { StylePanel } from './components/StylePanel';
@@ -26,11 +32,24 @@ import { QRPreviewStage } from './components/QRPreviewStage';
 import { TemplatesView } from './components/TemplatesView';
 import { HistoryView } from './components/HistoryView';
 import { ScanGuideView } from './components/ScanGuideView';
+import { PrintSheetModal } from './components/PrintSheetModal';
+import { DiscordAuthState } from './components/DiscordConnectCard';
 
 const HISTORY_STORAGE_KEY = 'myqr_history_v1';
 const DRAFT_STORAGE_KEY = 'myqr_draft_v1';
 
-function normalizeProjectConfig(raw: Partial<QRProjectConfig>): QRProjectConfig {
+function normalizeProjectConfig(
+  raw: Partial<QRProjectConfig> & { logo?: Partial<QRLogoLayer> }
+): QRProjectConfig {
+  let logos: QRLogoLayer[] = DEFAULT_QR_CONFIG.logos;
+  if (Array.isArray(raw.logos) && raw.logos.length > 0) {
+    logos = raw.logos.map((l, i) =>
+      createEmptyLogoLayer(l.id || `layer-${i + 1}`, l)
+    );
+  } else if (raw.logo) {
+    logos = [createEmptyLogoLayer('layer-1', raw.logo)];
+  }
+
   return {
     ...DEFAULT_QR_CONFIG,
     ...raw,
@@ -42,9 +61,10 @@ function normalizeProjectConfig(raw: Partial<QRProjectConfig>): QRProjectConfig 
       ...DEFAULT_QR_CONFIG.style,
       ...(raw.style ?? {}),
     },
-    logo: {
-      ...DEFAULT_QR_CONFIG.logo,
-      ...(raw.logo ?? {}),
+    logos,
+    bgImage: {
+      ...DEFAULT_QR_CONFIG.bgImage,
+      ...(raw.bgImage ?? {}),
     },
     outerFrame: {
       ...DEFAULT_QR_CONFIG.outerFrame,
@@ -82,20 +102,125 @@ function loadDraftProject(): QRProjectConfig {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('editor');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
   const [editorSection, setEditorSection] = useState<EditorSection>('logo');
   const [config, setConfig] = useState<QRProjectConfig>(loadDraftProject);
+  const [selectedLayerId, setSelectedLayerId] = useState<string>(
+    () => config.logos[0]?.id ?? 'layer-1'
+  );
   const [undoStack, setUndoStack] = useState<QRProjectConfig[]>([]);
   const [redoStack, setRedoStack] = useState<QRProjectConfig[]>([]);
   const lastCommitTimeRef = useRef<number>(0);
 
-  const [loadedLogoImage, setLoadedLogoImage] =
-    useState<HTMLImageElement | null>(null);
+  const [loadedLogos, setLoadedLogos] = useState<
+    Record<string, HTMLImageElement>
+  >({});
+  const [loadedBgImage, setLoadedBgImage] = useState<HTMLImageElement | null>(
+    null
+  );
   const [backdrop, setBackdrop] = useState<CanvasBackdrop>('light');
   const [exportResolution, setExportResolution] = useState<number>(1024);
   const [history, setHistory] = useState<SavedQRProject[]>(loadSavedProjects);
   const [verification, setVerification] =
     useState<ScanVerificationResult | null>(null);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+
+  const [auth, setAuth] = useState<DiscordAuthState>({
+    loading: true,
+    configured: false,
+    connected: false,
+    user: null,
+  });
+
+  const syncWithDiscordHistory = useCallback(async (localItems: SavedQRProject[]) => {
+    try {
+      const res = await fetch('/api/history/sync', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: localItems }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { items?: SavedQRProject[] };
+        if (Array.isArray(data.items)) {
+          setHistory(
+            data.items.map((item) => ({
+              ...normalizeProjectConfig(item),
+              updatedAt: item.updatedAt || new Date().toISOString(),
+              previewDataUrl: item.previewDataUrl,
+            }))
+          );
+        }
+      }
+    } catch {
+      // Keep local history if offline
+    }
+  }, []);
+
+  const refreshAuthStatus = useCallback(
+    async (triggerSync = false) => {
+      try {
+        const res = await fetch('/api/auth/status', { credentials: 'include' });
+        if (!res.ok) {
+          setAuth((prev) => ({ ...prev, loading: false }));
+          return;
+        }
+        const data = (await res.json()) as {
+          configured: boolean;
+          connected: boolean;
+          user: DiscordAuthState['user'];
+        };
+        setAuth({
+          loading: false,
+          configured: Boolean(data.configured),
+          connected: Boolean(data.connected),
+          user: data.user ?? null,
+        });
+
+        if (data.connected) {
+          if (triggerSync) {
+            await syncWithDiscordHistory(loadSavedProjects());
+          } else {
+            const hRes = await fetch('/api/history', { credentials: 'include' });
+            if (hRes.ok) {
+              const hData = (await hRes.json()) as { items?: SavedQRProject[] };
+              if (Array.isArray(hData.items) && hData.items.length > 0) {
+                setHistory(
+                  hData.items.map((item) => ({
+                    ...normalizeProjectConfig(item),
+                    updatedAt: item.updatedAt || new Date().toISOString(),
+                    previewDataUrl: item.previewDataUrl,
+                  }))
+                );
+              }
+            }
+          }
+        }
+      } catch {
+        setAuth((prev) => ({ ...prev, loading: false }));
+      }
+    },
+    [syncWithDiscordHistory]
+  );
+
+  useEffect(() => {
+    void refreshAuthStatus(false);
+  }, [refreshAuthStatus]);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } finally {
+      setAuth((prev) => ({
+        ...prev,
+        connected: false,
+        user: null,
+      }));
+    }
+  }, []);
 
   const commitConfig = useCallback(
     (updater: (prev: QRProjectConfig) => QRProjectConfig) => {
@@ -162,7 +287,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleUndo, handleRedo]);
 
-  // Global clipboard image paste (Ctrl+V) to drop a logo straight in
+  // Global clipboard image paste (Ctrl+V) into selected logo layer
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
@@ -180,16 +305,27 @@ export default function App() {
                 img.naturalWidth && img.naturalHeight
                   ? img.naturalWidth / img.naturalHeight
                   : 1;
-              commitConfig((prev) => ({
-                ...prev,
-                logo: {
-                  ...prev.logo,
-                  enabled: true,
-                  dataUrl,
-                  name: 'Logo collé',
-                  aspectRatio: Math.round(aspect * 100) / 100,
-                },
-              }));
+              commitConfig((prev) => {
+                const targetId =
+                  prev.logos.find((l) => l.id === selectedLayerId)?.id ??
+                  prev.logos[0]?.id;
+                return {
+                  ...prev,
+                  logos: prev.logos.map((l) =>
+                    l.id === targetId
+                      ? {
+                          ...l,
+                          enabled: true,
+                          dataUrl,
+                          originalDataUrl: dataUrl,
+                          bgRemoved: false,
+                          name: 'Logo collé',
+                          aspectRatio: Math.round(aspect * 100) / 100,
+                        }
+                      : l
+                  ),
+                };
+              });
               setActiveTab('editor');
               setEditorSection('logo');
             };
@@ -202,7 +338,7 @@ export default function App() {
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [commitConfig]);
+  }, [commitConfig, selectedLayerId]);
 
   // Auto-save working draft
   useEffect(() => {
@@ -213,7 +349,7 @@ export default function App() {
     }
   }, [config]);
 
-  // Persist history in localStorage
+  // Persist local history copy
   useEffect(() => {
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
@@ -222,31 +358,70 @@ export default function App() {
     }
   }, [history]);
 
-  // Decode logo dataUrl into HTMLImageElement cleanly
+  // Load all active logo layer images
   useEffect(() => {
-    if (!config.logo.enabled || !config.logo.dataUrl) {
-      setLoadedLogoImage(null);
+    let cancelled = false;
+    const active = config.logos.filter((l) => l.enabled && l.dataUrl);
+    if (active.length === 0) {
+      setLoadedLogos({});
       return;
     }
 
-    let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
-      if (!cancelled) setLoadedLogoImage(img);
-    };
-    img.onerror = () => {
-      if (!cancelled) setLoadedLogoImage(null);
-    };
-    img.src = config.logo.dataUrl;
+    const nextMap: Record<string, HTMLImageElement> = {};
+    let remaining = active.length;
+
+    active.forEach((layer) => {
+      const img = new Image();
+      img.onload = () => {
+        nextMap[layer.id] = img;
+        remaining--;
+        if (remaining === 0 && !cancelled) {
+          setLoadedLogos({ ...nextMap });
+        }
+      };
+      img.onerror = () => {
+        remaining--;
+        if (remaining === 0 && !cancelled) {
+          setLoadedLogos({ ...nextMap });
+        }
+      };
+      img.src = layer.dataUrl!;
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [config.logo.enabled, config.logo.dataUrl]);
+  }, [config.logos]);
+
+  // Load optional background image
+  useEffect(() => {
+    if (!config.bgImage.enabled || !config.bgImage.dataUrl) {
+      setLoadedBgImage(null);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled) setLoadedBgImage(img);
+    };
+    img.onerror = () => {
+      if (!cancelled) setLoadedBgImage(null);
+    };
+    img.src = config.bgImage.dataUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [config.bgImage.enabled, config.bgImage.dataUrl]);
 
   const handleExportPng = useCallback(() => {
     const canvas = document.createElement('canvas');
-    renderQRToCanvas(canvas, config, exportResolution, loadedLogoImage);
+    renderQRToCanvas(
+      canvas,
+      config,
+      exportResolution,
+      loadedLogos,
+      loadedBgImage
+    );
     const link = document.createElement('a');
     const safeName =
       (config.name || 'myqr')
@@ -256,7 +431,7 @@ export default function App() {
     link.download = `${safeName}-${exportResolution}px.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-  }, [config, exportResolution, loadedLogoImage]);
+  }, [config, exportResolution, loadedLogos, loadedBgImage]);
 
   const handleExportSvg = useCallback(() => {
     const svgString = generateQRSVG(config, 1000);
@@ -276,7 +451,13 @@ export default function App() {
 
   const handleCopyPng = useCallback(async () => {
     const canvas = document.createElement('canvas');
-    renderQRToCanvas(canvas, config, exportResolution, loadedLogoImage);
+    renderQRToCanvas(
+      canvas,
+      config,
+      exportResolution,
+      loadedLogos,
+      loadedBgImage
+    );
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/png')
     );
@@ -286,14 +467,14 @@ export default function App() {
           new ClipboardItem({ 'image/png': blob }),
         ]);
       } catch {
-        // Fallback silently if clipboard permission denied
+        // Ignore clipboard permission denial
       }
     }
-  }, [config, exportResolution, loadedLogoImage]);
+  }, [config, exportResolution, loadedLogos, loadedBgImage]);
 
   const handleSaveToHistory = useCallback(() => {
     const thumbCanvas = document.createElement('canvas');
-    renderQRToCanvas(thumbCanvas, config, 320, loadedLogoImage);
+    renderQRToCanvas(thumbCanvas, config, 320, loadedLogos, loadedBgImage);
     const previewDataUrl = thumbCanvas.toDataURL('image/png');
     const entryName =
       config.name && config.name !== 'Mon QR Code'
@@ -308,8 +489,17 @@ export default function App() {
       previewDataUrl,
     };
 
-    setHistory((prev) => [newItem, ...prev.slice(0, 29)]);
-  }, [config, loadedLogoImage]);
+    setHistory((prev) => [newItem, ...prev.slice(0, 39)]);
+
+    if (auth.connected) {
+      void fetch('/api/history', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newItem),
+      }).catch(() => {});
+    }
+  }, [config, loadedLogos, loadedBgImage, auth.connected]);
 
   const handleApplyTemplate = (preset: QRTemplatePreset) => {
     commitConfig((prev) => ({
@@ -318,27 +508,50 @@ export default function App() {
         ? { ...prev.content, type: preset.recommendedType }
         : prev.content,
       style: { ...preset.style },
-      logo: {
-        ...prev.logo,
-        ...preset.logo,
-      },
+      logos: preset.logos.map((l) => ({ ...l })),
       outerFrame: { ...preset.outerFrame },
     }));
+    if (preset.logos[0]) {
+      setSelectedLayerId(preset.logos[0].id);
+    }
     setActiveTab('editor');
     setEditorSection('logo');
   };
 
   const handleLoadProject = (project: SavedQRProject) => {
-    commitConfig(() => normalizeProjectConfig(project));
+    const normalized = normalizeProjectConfig(project);
+    commitConfig(() => normalized);
+    if (normalized.logos[0]) {
+      setSelectedLayerId(normalized.logos[0].id);
+    }
     setActiveTab('editor');
   };
 
   const handleDeleteProject = (id: string) => {
     setHistory((prev) => prev.filter((item) => item.id !== id));
+    if (auth.connected) {
+      void fetch(`/api/history/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      }).catch(() => {});
+    }
   };
 
   const handleReset = () => {
     commitConfig(() => DEFAULT_QR_CONFIG);
+    setSelectedLayerId(DEFAULT_QR_CONFIG.logos[0].id);
+  };
+
+  const handleStartWithUrl = (url: string) => {
+    commitConfig((prev) => ({
+      ...prev,
+      content: {
+        ...prev.content,
+        type: 'url',
+        url,
+      },
+    }));
+    setActiveTab('editor');
   };
 
   const sectionTabs: {
@@ -347,9 +560,11 @@ export default function App() {
     icon: typeof FileText;
   }[] = [
     { id: 'content', label: 'Contenu', icon: FileText },
-    { id: 'logo', label: 'Logo & Position', icon: ImageIcon },
+    { id: 'logo', label: 'Logos & Fond', icon: ImageIcon },
     { id: 'style', label: 'Style & Cadre', icon: Palette },
   ];
+
+  const hasAnyActiveLogo = config.logos.some((l) => l.enabled && l.dataUrl);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F7F9] text-slate-900">
@@ -361,6 +576,16 @@ export default function App() {
       />
 
       <main className="flex-1">
+        {activeTab === 'home' && (
+          <HomeView
+            auth={auth}
+            onStartWithUrl={handleStartWithUrl}
+            onNavigate={setActiveTab}
+            onConnected={() => void refreshAuthStatus(true)}
+            onLogout={handleLogout}
+          />
+        )}
+
         {activeTab === 'editor' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
@@ -451,9 +676,15 @@ export default function App() {
                   )}
                   {editorSection === 'logo' && (
                     <LogoStudioPanel
-                      logo={config.logo}
-                      onChange={(logo) =>
-                        commitConfig((prev) => ({ ...prev, logo }))
+                      logos={config.logos}
+                      selectedLayerId={selectedLayerId}
+                      bgImage={config.bgImage}
+                      onSelectLayer={setSelectedLayerId}
+                      onChangeLogos={(logos) =>
+                        commitConfig((prev) => ({ ...prev, logos }))
+                      }
+                      onChangeBgImage={(bgImage) =>
+                        commitConfig((prev) => ({ ...prev, bgImage }))
                       }
                     />
                   )}
@@ -461,7 +692,7 @@ export default function App() {
                     <StylePanel
                       style={config.style}
                       outerFrame={config.outerFrame}
-                      hasLogo={Boolean(config.logo.enabled && config.logo.dataUrl)}
+                      hasLogo={hasAnyActiveLogo}
                       onChange={(style) =>
                         commitConfig((prev) => ({ ...prev, style }))
                       }
@@ -480,11 +711,14 @@ export default function App() {
               >
                 <QRPreviewStage
                   config={config}
-                  loadedLogoImage={loadedLogoImage}
+                  loadedLogos={loadedLogos}
+                  loadedBgImage={loadedBgImage}
+                  selectedLayerId={selectedLayerId}
+                  onSelectLayer={setSelectedLayerId}
                   backdrop={backdrop}
                   onBackdropChange={setBackdrop}
-                  onLogoChange={(logo) =>
-                    commitConfig((prev) => ({ ...prev, logo }))
+                  onUpdateLogos={(logos) =>
+                    commitConfig((prev) => ({ ...prev, logos }))
                   }
                   onStyleChange={(style) =>
                     commitConfig((prev) => ({ ...prev, style }))
@@ -493,6 +727,7 @@ export default function App() {
                   onExportResolutionChange={setExportResolution}
                   onExportPng={handleExportPng}
                   onExportSvg={handleExportSvg}
+                  onOpenPrintModal={() => setPrintModalOpen(true)}
                   onCopyPng={handleCopyPng}
                   onSaveToHistory={handleSaveToHistory}
                   onVerificationUpdate={setVerification}
@@ -512,6 +747,9 @@ export default function App() {
         {activeTab === 'history' && (
           <HistoryView
             items={history}
+            auth={auth}
+            onConnected={() => void refreshAuthStatus(true)}
+            onLogout={handleLogout}
             onLoad={handleLoadProject}
             onDelete={handleDeleteProject}
             onGoToEditor={() => setActiveTab('editor')}
@@ -526,6 +764,14 @@ export default function App() {
           />
         )}
       </main>
+
+      <PrintSheetModal
+        open={printModalOpen}
+        config={config}
+        loadedLogos={loadedLogos}
+        loadedBgImage={loadedBgImage}
+        onClose={() => setPrintModalOpen(false)}
+      />
     </div>
   );
 }

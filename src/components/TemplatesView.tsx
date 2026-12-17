@@ -25,32 +25,49 @@ function TemplateThumbnail({
     const mergedConfig: QRProjectConfig = {
       ...currentConfig,
       style: preset.style,
-      logo: {
-        ...currentConfig.logo,
-        ...preset.logo,
-      },
+      logos: preset.logos,
       outerFrame: preset.outerFrame,
     };
 
-    const dataUrl = mergedConfig.logo.dataUrl;
-    if (mergedConfig.logo.enabled && dataUrl) {
+    const activeLogos = mergedConfig.logos.filter((l) => l.enabled && l.dataUrl);
+    if (activeLogos.length === 0) {
+      renderQRToCanvas(canvas, mergedConfig, 320, {}, null);
+      return;
+    }
+
+    let cancelled = false;
+    const loaded: Record<string, HTMLImageElement> = {};
+    let remaining = activeLogos.length;
+
+    const finish = () => {
+      if (!cancelled) {
+        renderQRToCanvas(canvas, mergedConfig, 320, loaded, null);
+      }
+    };
+
+    activeLogos.forEach((layer) => {
       const img = new Image();
       img.onload = () => {
-        renderQRToCanvas(canvas, mergedConfig, 320, img);
+        loaded[layer.id] = img;
+        remaining--;
+        if (remaining === 0) finish();
       };
       img.onerror = () => {
-        renderQRToCanvas(canvas, mergedConfig, 320, null);
+        remaining--;
+        if (remaining === 0) finish();
       };
-      img.src = dataUrl;
-    } else {
-      renderQRToCanvas(canvas, mergedConfig, 320, null);
-    }
+      img.src = layer.dataUrl!;
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [preset, currentConfig]);
 
   return (
     <canvas
       ref={canvasRef}
-      className="w-44 h-44 rounded-lg shadow-xs block"
+      className="w-44 h-44 object-contain rounded-lg shadow-xs block"
       aria-label={`Aperçu du modèle ${preset.name}`}
     />
   );
@@ -67,7 +84,7 @@ export function TemplatesView({
           Modèles d’incrustation et de style
         </h1>
         <p className="mt-2 text-sm sm:text-base text-slate-600">
-          Appliquez une direction visuelle en un clic tout en conservant votre contenu actuel. Vous pourrez ensuite déplacer le logo librement.
+          Appliquez une direction visuelle en un clic tout en conservant votre contenu actuel. Vous pourrez ensuite déplacer chaque calque librement.
         </p>
       </div>
 

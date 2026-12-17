@@ -83,10 +83,10 @@ export function ScanGuideView({
     {
       label: 'Correction d’erreur & incrustation',
       ok:
-        !config.logo.enabled ||
+        !config.logos.some((l) => l.enabled && l.dataUrl) ||
         config.style.errorCorrection === 'H' ||
         (verification?.logoCoveragePct ?? 0) <= 12,
-      detail: config.logo.enabled
+      detail: config.logos.some((l) => l.enabled && l.dataUrl)
         ? `Niveau ${config.style.errorCorrection} · Surface couverte : ${verification?.logoCoveragePct ?? 0}%`
         : `Niveau ${config.style.errorCorrection} actif`,
     },

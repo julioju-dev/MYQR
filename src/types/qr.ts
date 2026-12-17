@@ -64,9 +64,12 @@ export interface QRStyleConfig {
   quietZone: number; // modules (1 to 6)
 }
 
-export interface QRLogoConfig {
+export interface QRLogoLayer {
+  id: string;
   enabled: boolean;
   dataUrl: string | null;
+  originalDataUrl?: string | null;
+  bgRemoved?: boolean;
   name: string;
   aspectRatio: number; // width / height
   x: number; // 0 to 100 (% of matrix width)
@@ -78,6 +81,16 @@ export interface QRLogoConfig {
   frameColor: string;
   framePadding: number; // 0 to 24
   excavate: boolean; // hide QR modules underneath logo
+}
+
+export type QRLogoConfig = QRLogoLayer;
+
+export interface QRBackgroundImageConfig {
+  enabled: boolean;
+  dataUrl: string | null;
+  name: string;
+  opacity: number; // 15 to 100%
+  washOpacity: number; // 0 to 85% contrast veil
 }
 
 export interface QROuterFrameConfig {
@@ -92,7 +105,8 @@ export interface QRProjectConfig {
   name: string;
   content: QRContentData;
   style: QRStyleConfig;
-  logo: QRLogoConfig;
+  logos: QRLogoLayer[];
+  bgImage: QRBackgroundImageConfig;
   outerFrame: QROuterFrameConfig;
 }
 
@@ -111,5 +125,5 @@ export interface ScanVerificationResult {
   warning: string | null;
 }
 
-export type WorkspaceTab = 'editor' | 'templates' | 'history' | 'verify';
+export type WorkspaceTab = 'home' | 'editor' | 'templates' | 'history' | 'verify';
 export type EditorSection = 'content' | 'logo' | 'style';

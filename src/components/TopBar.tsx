@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Download, ArrowRight } from 'lucide-react';
 import { WorkspaceTab } from '../types/qr';
 
 interface TopBarProps {
@@ -15,6 +15,7 @@ export function TopBar({
   historyCount,
 }: TopBarProps) {
   const navItems: { id: WorkspaceTab; label: string }[] = [
+    { id: 'home', label: 'Accueil' },
     { id: 'editor', label: 'Éditeur' },
     { id: 'templates', label: 'Modèles' },
     {
@@ -29,7 +30,7 @@ export function TopBar({
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
         <button
           type="button"
-          onClick={() => onSelectTab('editor')}
+          onClick={() => onSelectTab('home')}
           className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
         >
           MyQr
@@ -62,14 +63,25 @@ export function TopBar({
         </nav>
 
         <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={onExportPng}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 active:scale-[0.99] rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-          >
-            <Download className="w-4 h-4 shrink-0" />
-            <span>Exporter PNG</span>
-          </button>
+          {activeTab === 'home' ? (
+            <button
+              type="button"
+              onClick={() => onSelectTab('editor')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 active:scale-[0.99] rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            >
+              <span>Ouvrir l’éditeur</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onExportPng}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 active:scale-[0.99] rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Exporter PNG</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

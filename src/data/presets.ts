@@ -1,10 +1,11 @@
 import {
-  QRLogoConfig,
+  QRLogoLayer,
   QROuterFrameConfig,
   QRStyleConfig,
   QRContentType,
 } from '../types/qr';
 import { STARTER_LOGOS, createMonogramLogoDataUrl } from './starterLogos';
+import { createEmptyLogoLayer } from '../utils/qrPayload';
 
 export interface QRTemplatePreset {
   id: string;
@@ -13,7 +14,7 @@ export interface QRTemplatePreset {
   description: string;
   recommendedType?: QRContentType;
   style: QRStyleConfig;
-  logo: Partial<QRLogoConfig>;
+  logos: QRLogoLayer[];
   outerFrame: QROuterFrameConfig;
 }
 
@@ -37,21 +38,17 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
       transparentBg: false,
       quietZone: 3,
     },
-    logo: {
-      enabled: true,
-      dataUrl: createMonogramLogoDataUrl('QR', '#0F172A', '#FFFFFF', 'square'),
-      name: 'Monogramme QR',
-      aspectRatio: 1,
-      x: 50,
-      y: 50,
-      size: 22,
-      rotation: 0,
-      opacity: 100,
-      frameShape: 'square',
-      frameColor: '#FFFFFF',
-      framePadding: 8,
-      excavate: true,
-    },
+    logos: [
+      createEmptyLogoLayer('layer-1', {
+        enabled: true,
+        dataUrl: createMonogramLogoDataUrl('QR', '#0F172A', '#FFFFFF', 'square'),
+        name: 'Monogramme QR',
+        x: 50,
+        y: 50,
+        size: 22,
+        frameShape: 'square',
+      }),
+    ],
     outerFrame: {
       style: 'none',
       label: 'SCANNEZ-MOI',
@@ -60,10 +57,10 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
     },
   },
   {
-    id: 'cobalt-gradient',
-    name: 'Cobalt Organique',
-    category: 'Marque · Dégradé',
-    description: 'Modules arrondis, yeux feuille et dégradé bleu cobalt.',
+    id: 'cobalt-dual',
+    name: 'Cobalt Multi-Calques',
+    category: 'Marque · 2 logos incrustés',
+    description: 'Logo principal centré + second badge étoile ancré en bas à droite.',
     style: {
       errorCorrection: 'H',
       moduleShape: 'rounded',
@@ -78,21 +75,27 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
       transparentBg: false,
       quietZone: 3,
     },
-    logo: {
-      enabled: true,
-      dataUrl: STARTER_LOGOS[0].dataUrl,
-      name: 'Éclair',
-      aspectRatio: 1,
-      x: 50,
-      y: 50,
-      size: 22,
-      rotation: 0,
-      opacity: 100,
-      frameShape: 'rounded',
-      frameColor: '#FFFFFF',
-      framePadding: 8,
-      excavate: true,
-    },
+    logos: [
+      createEmptyLogoLayer('layer-1', {
+        enabled: true,
+        dataUrl: STARTER_LOGOS[0].dataUrl,
+        name: 'Éclair',
+        x: 50,
+        y: 50,
+        size: 20,
+        frameShape: 'rounded',
+      }),
+      createEmptyLogoLayer('layer-2', {
+        enabled: true,
+        dataUrl: STARTER_LOGOS[7].dataUrl,
+        name: 'Badge Étoile',
+        x: 80,
+        y: 80,
+        size: 14,
+        frameShape: 'circle',
+        framePadding: 6,
+      }),
+    ],
     outerFrame: {
       style: 'bottom-tag',
       label: 'DÉCOUVRIR',
@@ -120,21 +123,17 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
       transparentBg: false,
       quietZone: 3,
     },
-    logo: {
-      enabled: true,
-      dataUrl: STARTER_LOGOS[2].dataUrl,
-      name: 'Wi-Fi',
-      aspectRatio: 1,
-      x: 78,
-      y: 78,
-      size: 21,
-      rotation: 0,
-      opacity: 100,
-      frameShape: 'circle',
-      frameColor: '#FFFFFF',
-      framePadding: 8,
-      excavate: true,
-    },
+    logos: [
+      createEmptyLogoLayer('layer-1', {
+        enabled: true,
+        dataUrl: STARTER_LOGOS[2].dataUrl,
+        name: 'Wi-Fi',
+        x: 78,
+        y: 78,
+        size: 21,
+        frameShape: 'circle',
+      }),
+    ],
     outerFrame: {
       style: 'card',
       label: 'WI-FI INVITÉ',
@@ -161,21 +160,19 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
       transparentBg: false,
       quietZone: 4,
     },
-    logo: {
-      enabled: true,
-      dataUrl: STARTER_LOGOS[1].dataUrl,
-      name: 'Café',
-      aspectRatio: 1,
-      x: 50,
-      y: 50,
-      size: 23,
-      rotation: 0,
-      opacity: 100,
-      frameShape: 'rounded',
-      frameColor: '#FAF8F5',
-      framePadding: 9,
-      excavate: true,
-    },
+    logos: [
+      createEmptyLogoLayer('layer-1', {
+        enabled: true,
+        dataUrl: STARTER_LOGOS[1].dataUrl,
+        name: 'Café',
+        x: 50,
+        y: 50,
+        size: 23,
+        frameShape: 'rounded',
+        frameColor: '#FAF8F5',
+        framePadding: 9,
+      }),
+    ],
     outerFrame: {
       style: 'card',
       label: 'NOTRE MENU',
@@ -202,21 +199,18 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
       transparentBg: false,
       quietZone: 3,
     },
-    logo: {
-      enabled: true,
-      dataUrl: STARTER_LOGOS[7].dataUrl,
-      name: 'Étoile',
-      aspectRatio: 1,
-      x: 50,
-      y: 50,
-      size: 22,
-      rotation: 0,
-      opacity: 100,
-      frameShape: 'circle',
-      frameColor: '#0F172A',
-      framePadding: 8,
-      excavate: true,
-    },
+    logos: [
+      createEmptyLogoLayer('layer-1', {
+        enabled: true,
+        dataUrl: STARTER_LOGOS[7].dataUrl,
+        name: 'Étoile',
+        x: 50,
+        y: 50,
+        size: 22,
+        frameShape: 'circle',
+        frameColor: '#0F172A',
+      }),
+    ],
     outerFrame: {
       style: 'none',
       label: 'SCANNEZ-MOI',
@@ -243,21 +237,18 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
       transparentBg: false,
       quietZone: 3,
     },
-    logo: {
-      enabled: true,
-      dataUrl: STARTER_LOGOS[3].dataUrl,
-      name: 'Boutique',
-      aspectRatio: 1,
-      x: 50,
-      y: 78,
-      size: 20,
-      rotation: 0,
-      opacity: 100,
-      frameShape: 'rounded',
-      frameColor: '#FFFFFF',
-      framePadding: 7,
-      excavate: true,
-    },
+    logos: [
+      createEmptyLogoLayer('layer-1', {
+        enabled: true,
+        dataUrl: STARTER_LOGOS[3].dataUrl,
+        name: 'Boutique',
+        x: 50,
+        y: 78,
+        size: 20,
+        frameShape: 'rounded',
+        framePadding: 7,
+      }),
+    ],
     outerFrame: {
       style: 'top-tag',
       label: 'ACCÈS BOUTIQUE',
