@@ -1,0 +1,6 @@
+{
+  "name": "MyQr",
+  "description": "Studio de création de QR codes personnalisés avec incrustation libre de logo, vérification de scan en direct et export HD.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
