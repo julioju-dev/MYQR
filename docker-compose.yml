@@ -1,0 +1,21 @@
+# MyQr derrière le Caddy partagé (~/proxy), réseau Docker « web ». Aucun port publié.
+name: myqr
+
+services:
+  web:
+    build: .
+    container_name: myqr-web
+    restart: unless-stopped
+    env_file: .env # APP_URL, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET (jamais dans Git)
+    volumes:
+      - ./data:/app/.data # historique des QR par compte Discord ; propriétaire uid 1000
+    expose:
+      - "3000"
+    networks: [web]
+    mem_limit: 256m
+    cpus: 0.5
+    security_opt: [no-new-privileges:true]
+
+networks:
+  web:
+    external: true

@@ -1,0 +1,13 @@
+# À copier dans ~/proxy/sites/myqr.caddy, puis :
+#   cd ~/proxy && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+myqr.julioju.com {
+	import visites
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+		-X-Powered-By
+	}
+	reverse_proxy myqr-web:3000
+}
