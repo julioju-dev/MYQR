@@ -8,15 +8,21 @@
   - Clé `MYQR_CLE_INTERNE` (en-tête `X-Cle-Interne`) : empreintes SHA-256 comparées par `crypto.timingSafeEqual` (longueurs égales). Pas de clé configurée → 503, pour qu'une erreur de configuration se voie.
   - Schémas refusés : `javascript:`, `data:`, `vbscript:`, `file:`, `blob:`, `intent:` ; caractères de contrôle refusés (sauf tabulation et retour à la ligne). Le reste passe comme « texte simple » (un texte comme « Prix: 12 € » doit rester possible).
   - Test : `npm test` construit `server.mjs` comme le Dockerfile et lance le vrai serveur dans un dossier temporaire (le `.env` du projet n'est pas lu).
+- 20/12/2026 (v0.2.0) : demande du propriétaire, « qu'un QR créé [dans TV Boucherie] soit directement enregistré », précisé : « garder dans MyQr ».
+  - La route interne accepte `garder=1`, `ref`, `nom`. Elle écrit dans l'historique existant (`historyStore.upsertUserHistoryItem`) du compte `MYQR_COMPTE_DISCORD`, sans nouveau fichier ni nouvelle route : l'entrée apparaît dans l'onglet Historique une fois connecté avec ce compte.
+  - Une entrée par affiche (`tvb-<ref>`) : refaire le QR la remplace, pour ne pas remplir l'historique (60 entrées au plus, les plus vieilles partent).
+  - Entrée minimale (contenu `url` ou `text`, couleurs, niveau, aperçu = le PNG) : le studio complète le reste à l'ouverture (`normalizeProjectConfig`).
+  - Échec de l'écriture : le QR est quand même renvoyé, avec `X-Myqr-Garde: non`.
 
 ## Routes
 | Route | Accès | Rôle |
 |---|---|---|
 | `GET /api/auth/url`, `GET /auth/callback`, `GET /api/auth/status`, `POST /api/auth/logout` | libre | connexion Discord |
 | `GET/POST /api/history`, `POST /api/history/sync`, `DELETE /api/history/:id` | session Discord | historique des QR |
-| `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) |
+| `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
+- v0.2.0 : pas encore en ligne. À faire par le propriétaire : « Déployer » dans le panel (le `.env` contient déjà `MYQR_COMPTE_DISCORD`).
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).
 - v0.1.0 en ligne depuis le 20/12 (clé en place, 403 sans clé vu depuis Internet). Attention : après un changement de `.env`, c'est « Déployer » qui reconstruit l'image ; « appliquer » recrée seulement le conteneur.
 - Numéro de version dans le pied de page (règle commune aux sites) : pas encore fait.

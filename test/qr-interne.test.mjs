@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import pngjs from 'pngjs';
 const ici = path.dirname(fileURLToPath(import.meta.url));
 const serveur = path.resolve(ici, '..', 'server.mjs');
 const CLE = 'cle-de-test-' + 'a'.repeat(52);
+const COMPTE = '123456789012345678';
 
 function lancer(env, port) {
   const dossier = mkdtempSync(path.join(tmpdir(), 'myqr-test-'));
@@ -35,7 +36,7 @@ const PORT_SANS_CLE = PORT + 1;
 let a, b;
 
 before(async () => {
-  a = lancer({ MYQR_CLE_INTERNE: CLE }, PORT);
+  a = lancer({ MYQR_CLE_INTERNE: CLE, MYQR_COMPTE_DISCORD: COMPTE }, PORT);
   b = lancer({}, PORT_SANS_CLE);
   await Promise.all([a.pret, b.pret]);
 });
@@ -110,4 +111,39 @@ test('500 caractères : accepté', async () => {
 test('couleur = fond : le QR ne se relit pas, erreur 422', async () => {
   const r = await fetch(url({ texte: 'x', couleur: '#FFFFFF', fond: '#FFFFFF' }), { headers: { 'X-Cle-Interne': CLE } });
   assert.equal(r.status, 422);
+});
+
+// v0.2.0 : garder le QR dans l'historique MyQr du propriétaire.
+function historique() {
+  const f = path.join(a.dossier, '.data', 'discord_history', `${COMPTE}.json`);
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : [];
+}
+
+test('sans « garder » : rien n\'est enregistré', async () => {
+  const r = await fetch(url({ texte: 'https://exemple.fr/sans' }), { headers: { 'X-Cle-Interne': CLE } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-myqr-garde'), 'non');
+  assert.equal(historique().some((i) => i.content?.url === 'https://exemple.fr/sans'), false);
+});
+
+test('garder=1 : une entrée par affiche, remplacée quand on refait le QR', async () => {
+  const h = { headers: { 'X-Cle-Interne': CLE } };
+  let r = await fetch(url({ texte: 'https://exemple.fr/un', garder: '1', ref: 'affiche-42', nom: 'Promo côte de bœuf' }), h);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-myqr-garde'), 'oui');
+  r = await fetch(url({ texte: 'Bonjour', garder: '1', ref: 'affiche-42', nom: 'Promo côte de bœuf' }), h);
+  assert.equal(r.headers.get('x-myqr-garde'), 'oui');
+  const items = historique().filter((i) => i.id === 'tvb-affiche-42');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].name, 'TV Boucherie · Promo côte de bœuf');
+  assert.deepEqual(items[0].content, { type: 'text', text: 'Bonjour' });
+  assert.match(items[0].previewDataUrl, /^data:image\/png;base64,/);
+});
+
+test('garder=1 avec une ref invalide ou sans compte : QR fait, pas gardé', async () => {
+  let r = await fetch(url({ texte: 'x', garder: '1', ref: '../../etc' }), { headers: { 'X-Cle-Interne': CLE } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-myqr-garde'), 'non');
+  r = await fetch(url({ texte: 'x', garder: '1', ref: 'ok' }, PORT_SANS_CLE), { headers: { 'X-Cle-Interne': 'x' } });
+  assert.equal(r.status, 503);
 });

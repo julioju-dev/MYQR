@@ -1,11 +1,14 @@
 // Route interne GET /api/interne/qr.png : fabrique un QR code simple (PNG) pour
 // les autres applis du serveur (tv_boucherie), par le réseau Docker « web ».
-// Protégée par la clé MYQR_CLE_INTERNE (en-tête X-Cle-Interne). Rien n'est enregistré.
+// Protégée par la clé MYQR_CLE_INTERNE (en-tête X-Cle-Interne).
+// v0.2.0 : avec « garder=1 », le QR est aussi gardé dans l'historique du compte Discord
+// MYQR_COMPTE_DISCORD (une entrée par « ref », remplacée quand on refait le QR). Sans ça, rien n'est enregistré.
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import QRCode from 'qrcode';
 import jsQR from 'jsqr';
 import pngjs from 'pngjs';
+import { upsertUserHistoryItem } from './historyStore.ts';
 
 export const TEXTE_MAX = 500;
 const TAILLE_MIN = 256;
@@ -119,6 +122,43 @@ export function cleValide(recue: string | undefined, attendue: string): boolean 
   return crypto.timingSafeEqual(empreinte(recue), empreinte(attendue));
 }
 
+const REF = /^[A-Za-z0-9_-]{1,60}$/;
+const NOM_MAX = 80;
+
+/** Garde le QR dans l'historique MyQr du propriétaire. Renvoie true si c'est fait. */
+export function garderDansHistorique(
+  query: Record<string, unknown>,
+  p: ParametresQr,
+  png: Buffer
+): boolean {
+  if (premier(query['garder']) !== '1') return false;
+  const compte = process.env['MYQR_COMPTE_DISCORD'] ?? '';
+  if (!/^\d{15,25}$/.test(compte)) return false;
+  const ref = premier(query['ref']) ?? '';
+  if (!REF.test(ref)) return false;
+  let nom = (premier(query['nom']) ?? '').trim();
+  if (CONTROLE.test(nom)) nom = '';
+  nom = [...nom].slice(0, NOM_MAX).join('');
+  const estAdresse = /^https?:\/\//i.test(p.texte);
+  try {
+    upsertUserHistoryItem(compte, {
+      id: `tvb-${ref}`,
+      name: `TV Boucherie · ${nom || 'affiche'}`,
+      content: estAdresse ? { type: 'url', url: p.texte } : { type: 'text', text: p.texte },
+      style: { fgColor: p.couleur, bgColor: p.fond, errorCorrection: p.niveau },
+      logos: [],
+      bgImage: { enabled: false, dataUrl: null },
+      outerFrame: { style: 'none' },
+      updatedAt: new Date().toISOString(),
+      previewDataUrl: `data:image/png;base64,${png.toString('base64')}`,
+    });
+    return true;
+  } catch (err) {
+    console.error('QR interne, historique :', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 export async function routeQrInterne(req: Request, res: Response): Promise<void> {
   res.set('Cache-Control', 'no-store');
   const attendue = process.env['MYQR_CLE_INTERNE'];
@@ -143,6 +183,8 @@ export async function routeQrInterne(req: Request, res: Response): Promise<void>
       });
       return;
     }
+    const garde = garderDansHistorique(req.query as Record<string, unknown>, lu.parametres, png);
+    res.set('X-Myqr-Garde', garde ? 'oui' : 'non');
     res.type('image/png').send(png);
   } catch (err) {
     console.error('QR interne :', err instanceof Error ? err.message : err);
