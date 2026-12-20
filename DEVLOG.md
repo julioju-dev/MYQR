@@ -23,7 +23,7 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
-- v0.2.1 : à déployer ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
+- v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
 - v0.2.0 : en ligne depuis le 20/12 vers 20 h 28 (déployée par le propriétaire). À voir : une entrée « TV Boucherie · … » dans l'Historique après un vrai QR.
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).
 - v0.1.0 en ligne depuis le 20/12 (clé en place, 403 sans clé vu depuis Internet). Attention : après un changement de `.env`, c'est « Déployer » qui reconstruit l'image ; « appliquer » recrée seulement le conteneur.
