@@ -24,6 +24,7 @@ import {
   readUserHistory,
   upsertUserHistoryItem,
 } from './server/historyStore.ts';
+import { routeQrInterne } from './server/qrInterne.ts';
 
 const DISCORD_AUTHORIZE_URL = 'https://discord.com/api/oauth2/authorize';
 const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
@@ -188,6 +189,11 @@ app.post('/api/auth/logout', (req, res) => {
   deleteSession(sid);
   res.clearCookie(SESSION_COOKIE_NAME, BASE_COOKIE_OPTIONS);
   res.json({ ok: true });
+});
+
+// QR simple pour les autres applis du serveur (réseau Docker « web »), clé MYQR_CLE_INTERNE
+app.get('/api/interne/qr.png', (req, res) => {
+  void routeQrInterne(req, res);
 });
 
 // Cloud QR History Endpoints (authenticated by Discord session)
