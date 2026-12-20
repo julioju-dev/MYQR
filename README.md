@@ -10,7 +10,7 @@ En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
 | Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; pas revérifié dans cette version |
 | Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (10 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |
-| QR de TV Boucherie gardés dans l’historique (v0.2.0) | fonctionne en test automatique et en essai local de bout en bout ; pas encore en ligne ; pas vu dans l’onglet Historique |
+| QR de TV Boucherie gardés dans l’historique (v0.2.0) | fonctionne en test automatique et en essai local de bout en bout ; en ligne depuis le 20/12 ; pas encore vu dans l’onglet Historique |
 
 ## Configuration (`.env`, jamais dans Git)
 - `APP_URL`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` : connexion Discord.
