@@ -3,7 +3,7 @@
 Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (v0.2.0, 20/12/2026)
+## État réel (v0.2.1, 20/12/2026)
 
 | Fonction | État |
 |---|---|
@@ -11,6 +11,7 @@ En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web
 | Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; pas revérifié dans cette version |
 | Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (10 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |
 | QR de TV Boucherie gardés dans l’historique (v0.2.0) | fonctionne en test automatique et en essai local de bout en bout ; en ligne depuis le 20/12 ; pas encore vu dans l’onglet Historique |
+| Bouton « Me contacter » (contact.js de julioju.com, v0.2.1) | ajouté, build vérifié ; pas encore déployé ni vu à l’écran |
 
 ## Configuration (`.env`, jamais dans Git)
 - `APP_URL`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` : connexion Discord.

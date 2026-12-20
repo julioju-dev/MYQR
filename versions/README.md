@@ -2,5 +2,6 @@
 
 | Version | Date | Résumé | Déployée |
 |---|---|---|---|
+| [v0.2.1](v0.2.1.md) | 20/12/2026 | Bouton « Me contacter » (contact.js de julioju.com) | non |
 | [v0.2.0](v0.2.0.md) | 20/12/2026 | Route interne : `garder=1` garde le QR dans l’historique du propriétaire (« TV Boucherie · nom de l’affiche », une entrée par affiche) | oui (20/12, 0.2.0 vue dans le conteneur) |
 | [v0.1.0](v0.1.0.md) | 20/12/2026 | État de départ + route interne `GET /api/interne/qr.png` (QR simple protégé par clé, pour TV Boucherie) | oui (20/12, route vue en ligne : 403 sans clé) |

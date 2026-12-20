@@ -13,6 +13,7 @@
   - Une entrée par affiche (`tvb-<ref>`) : refaire le QR la remplace, pour ne pas remplir l'historique (60 entrées au plus, les plus vieilles partent).
   - Entrée minimale (contenu `url` ou `text`, couleurs, niveau, aperçu = le PNG) : le studio complète le reste à l'ouverture (`normalizeProjectConfig`).
   - Échec de l'écriture : le QR est quand même renvoyé, avec `X-Myqr-Garde: non`.
+- 20/12/2026 (v0.2.1) : contact julioju.com, balise `contact.js` telle que donnée par le propriétaire (bouton flottant par défaut), dans `index.html`. Aucune CSP côté serveur, rien d’autre à ouvrir.
 
 ## Routes
 | Route | Accès | Rôle |
@@ -22,6 +23,7 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
+- v0.2.1 : à déployer ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
 - v0.2.0 : en ligne depuis le 20/12 vers 20 h 28 (déployée par le propriétaire). À voir : une entrée « TV Boucherie · … » dans l'Historique après un vrai QR.
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).
 - v0.1.0 en ligne depuis le 20/12 (clé en place, 403 sans clé vu depuis Internet). Attention : après un changement de `.env`, c'est « Déployer » qui reconstruit l'image ; « appliquer » recrée seulement le conteneur.
