@@ -9,7 +9,7 @@ En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web
 |---|---|
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
 | Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; pas revérifié dans cette version |
-| Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (7 tests sur le serveur construit) ; **pas encore en ligne** (il faut la clé `MYQR_CLE_INTERNE` dans `.env` puis « Déployer » depuis le panel) |
+| Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (7 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |
 
 ## Configuration (`.env`, jamais dans Git)
 - `APP_URL`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` : connexion Discord.

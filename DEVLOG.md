@@ -18,5 +18,5 @@
 
 ## Reste à faire
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).
-- Ajouter `MYQR_CLE_INTERNE` dans `.env` depuis le panel, puis « Déployer » ; vérifier que la route répond 403 sans clé depuis l'extérieur.
+- v0.1.0 en ligne depuis le 20/12 (clé en place, 403 sans clé vu depuis Internet). Attention : après un changement de `.env`, c'est « Déployer » qui reconstruit l'image ; « appliquer » recrée seulement le conteneur.
 - Numéro de version dans le pied de page (règle commune aux sites) : pas encore fait.
