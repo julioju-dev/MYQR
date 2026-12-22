@@ -40,3 +40,5 @@
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).
 - v0.1.0 en ligne depuis le 20/12 (clé en place, 403 sans clé vu depuis Internet). Attention : après un changement de `.env`, c'est « Déployer » qui reconstruit l'image ; « appliquer » recrée seulement le conteneur.
 - Numéro de version dans le pied de page (règle commune aux sites) : pas encore fait.
+
+- 22/12/2026 : v0.3.1. `.env*` exclu de Git et de Docker (sauf `.env.example`) : le Panneau crée des copies `.env.bak-…` avec des secrets.

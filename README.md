@@ -3,7 +3,7 @@
 Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Google, GitHub ou Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (v0.3.0, 22/12/2026)
+## État réel (code v0.3.1 ; site v0.3.0, 22/12/2026)
 
 | Fonction | État |
 |---|---|

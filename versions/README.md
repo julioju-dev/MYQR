@@ -2,6 +2,7 @@
 
 | Version | Date | Résumé | Déployée |
 |---|---|---|---|
+| [v0.3.1](v0.3.1.md) | 22/12/2026 | Copies `.env.bak-…` exclues de Git et de Docker | pas nécessaire (site inchangé) |
 | [v0.3.0](v0.3.0.md) | 22/12/2026 | Connexion avec Google et GitHub, en plus de Discord | oui, 22/12/2026 (vu ; vrais Google et GitHub non essayés) |
 | [v0.2.1](v0.2.1.md) | 20/12/2026 | Bouton « Me contacter » (contact.js de julioju.com) | oui (20/12, balise vue sur la page en ligne) |
 | [v0.2.0](v0.2.0.md) | 20/12/2026 | Route interne : `garder=1` garde le QR dans l’historique du propriétaire (« TV Boucherie · nom de l’affiche », une entrée par affiche) | oui (20/12, 0.2.0 vue dans le conteneur) |
