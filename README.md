@@ -8,7 +8,7 @@ En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web
 | Fonction | État |
 |---|---|
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
-| Connexion Google et GitHub (v0.3.0) | testée avec de faux fournisseurs seulement ; pas essayée en vrai, pas déployée ; demande des identifiants dans `.env` |
+| Connexion Google et GitHub (v0.3.0) | testée avec de faux fournisseurs seulement ; en ligne le 22/12/2026, pas essayée en vrai ; demande des identifiants dans `.env` |
 | Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; code revu en v0.3.0 (testé avec un faux Discord), pas réessayé en vrai |
 | Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (10 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |
 | QR de TV Boucherie gardés dans l’historique (v0.2.0) | fonctionne en test automatique et en essai local de bout en bout ; en ligne depuis le 20/12 ; pas encore vu dans l’onglet Historique |
