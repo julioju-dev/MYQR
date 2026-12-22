@@ -141,7 +141,7 @@ export function garderDansHistorique(
   nom = [...nom].slice(0, NOM_MAX).join('');
   const estAdresse = /^https?:\/\//i.test(p.texte);
   try {
-    upsertUserHistoryItem(compte, {
+    upsertUserHistoryItem({ provider: 'discord', id: compte }, {
       id: `tvb-${ref}`,
       name: `TV Boucherie · ${nom || 'affiche'}`,
       content: estAdresse ? { type: 'url', url: p.texte } : { type: 'text', text: p.texte },

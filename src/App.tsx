@@ -33,7 +33,7 @@ import { TemplatesView } from './components/TemplatesView';
 import { HistoryView } from './components/HistoryView';
 import { ScanGuideView } from './components/ScanGuideView';
 import { PrintSheetModal } from './components/PrintSheetModal';
-import { DiscordAuthState } from './components/DiscordConnectCard';
+import { AuthState } from './components/AccountConnectCard';
 
 const HISTORY_STORAGE_KEY = 'myqr_history_v1';
 const DRAFT_STORAGE_KEY = 'myqr_draft_v1';
@@ -125,14 +125,14 @@ export default function App() {
     useState<ScanVerificationResult | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
 
-  const [auth, setAuth] = useState<DiscordAuthState>({
+  const [auth, setAuth] = useState<AuthState>({
     loading: true,
-    configured: false,
+    providers: [],
     connected: false,
     user: null,
   });
 
-  const syncWithDiscordHistory = useCallback(async (localItems: SavedQRProject[]) => {
+  const syncWithAccountHistory = useCallback(async (localItems: SavedQRProject[]) => {
     try {
       const res = await fetch('/api/history/sync', {
         method: 'POST',
@@ -166,20 +166,20 @@ export default function App() {
           return;
         }
         const data = (await res.json()) as {
-          configured: boolean;
+          providers?: AuthState['providers'];
           connected: boolean;
-          user: DiscordAuthState['user'];
+          user: AuthState['user'];
         };
         setAuth({
           loading: false,
-          configured: Boolean(data.configured),
+          providers: data.providers ?? [],
           connected: Boolean(data.connected),
           user: data.user ?? null,
         });
 
         if (data.connected) {
           if (triggerSync) {
-            await syncWithDiscordHistory(loadSavedProjects());
+            await syncWithAccountHistory(loadSavedProjects());
           } else {
             const hRes = await fetch('/api/history', { credentials: 'include' });
             if (hRes.ok) {
@@ -200,7 +200,7 @@ export default function App() {
         setAuth((prev) => ({ ...prev, loading: false }));
       }
     },
-    [syncWithDiscordHistory]
+    [syncWithAccountHistory]
   );
 
   useEffect(() => {

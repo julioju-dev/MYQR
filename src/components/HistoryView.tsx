@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Trash2, FolderOpen, Search, Plus } from 'lucide-react';
 import { SavedQRProject } from '../types/qr';
 import { getPayloadSummary } from '../utils/qrPayload';
-import { DiscordAuthState, DiscordConnectCard } from './DiscordConnectCard';
+import { AuthState, AccountConnectCard } from './AccountConnectCard';
 
 interface HistoryViewProps {
   items: SavedQRProject[];
-  auth: DiscordAuthState;
+  auth: AuthState;
   onConnected: () => void;
   onLogout: () => Promise<void>;
   onLoad: (project: SavedQRProject) => void;
@@ -45,8 +45,8 @@ export function HistoryView({
           </h1>
           <p className="mt-2 text-sm sm:text-base text-slate-600">
             {auth.connected
-              ? 'Vos QR codes sont sauvegardés sur votre compte Discord et disponibles à chaque connexion.'
-              : 'Vos QR codes sont conservés localement dans votre navigateur. Connectez Discord pour les synchroniser.'}
+              ? 'Vos QR codes sont sauvegardés sur votre compte et disponibles à chaque connexion.'
+              : 'Vos QR codes sont conservés localement dans votre navigateur. Connectez-vous pour les retrouver partout.'}
           </p>
         </div>
 
@@ -64,7 +64,7 @@ export function HistoryView({
         )}
       </div>
 
-      <DiscordConnectCard
+      <AccountConnectCard
         auth={auth}
         onConnected={onConnected}
         onLogout={onLogout}

@@ -5,7 +5,6 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createServer as createViteServer } from 'vite';
 import {
-  DiscordUserProfile,
   SESSION_COOKIE_NAME,
   STATE_COOKIE_NAME,
   consumeOAuthState,
@@ -14,22 +13,27 @@ import {
   getRedirectUri,
   getSession,
   isAllowedRequestOrigin,
+  isSecureSite,
   renderOAuthCallbackHtml,
   saveSession,
 } from './server/oauthHelpers.ts';
 import {
-  StoredQRItem,
+  FOURNISSEURS,
+  type Fournisseur,
+  NOMS_FOURNISSEURS,
+  adresseAutorisation,
+  estFournisseur,
+  fournisseursActifs,
+  lireProfil,
+} from './server/fournisseurs.ts';
+import {
+  type StoredQRItem,
   deleteUserHistoryItem,
   mergeUserHistory,
   readUserHistory,
   upsertUserHistoryItem,
 } from './server/historyStore.ts';
 import { routeQrInterne } from './server/qrInterne.ts';
-
-const DISCORD_AUTHORIZE_URL = 'https://discord.com/api/oauth2/authorize';
-const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
-const DISCORD_USER_URL = 'https://discord.com/api/users/@me';
-const DISCORD_SCOPE = 'identify';
 
 const app = express();
 // Trust Nginx reverse proxy (X-Forwarded-Proto: https) for Secure cookies
@@ -39,142 +43,101 @@ app.use(cookieParser());
 
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: true,
-  sameSite: 'none' as const,
+  secure: isSecureSite(),
+  sameSite: 'lax' as const,
   path: '/',
 };
 
-const STATE_COOKIE_BASE = {
-  httpOnly: true,
-  secure: true,
-  sameSite: 'none' as const,
-  path: '/auth/callback',
-};
+const STATE_COOKIE_BASE = { ...BASE_COOKIE_OPTIONS, path: '/auth/callback' };
 
-function isDiscordConfigured(): boolean {
-  return Boolean(
-    process.env['DISCORD_CLIENT_ID'] && process.env['DISCORD_CLIENT_SECRET']
-  );
-}
-
-app.get('/api/auth/url', (_req, res) => {
-  const clientId = process.env['DISCORD_CLIENT_ID'];
-  if (!clientId || !process.env['DISCORD_CLIENT_SECRET']) {
-    res.status(500).json({
-      error:
-        'DISCORD_CLIENT_ID et DISCORD_CLIENT_SECRET ne sont pas configurés dans Settings > Secrets.',
-    });
+// Sans fournisseur dans l'adresse : Discord (pages déjà ouvertes avant la v0.3.0).
+app.get('/api/auth/url/:provider?', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const provider = req.params['provider'] ?? 'discord';
+  if (!estFournisseur(provider) || !fournisseursActifs().includes(provider)) {
+    res.status(404).json({ error: 'Ce moyen de connexion n’est pas disponible.' });
     return;
   }
-
-  const { state, nonce } = createOAuthState();
+  const { state, nonce, verifier } = createOAuthState(provider);
+  const url = adresseAutorisation(provider, getRedirectUri(provider), state, verifier);
   res.cookie(STATE_COOKIE_NAME, nonce, {
     ...STATE_COOKIE_BASE,
     maxAge: 10 * 60 * 1000,
   });
-
-  const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: getRedirectUri('/auth/callback'),
-    response_type: 'code',
-    scope: DISCORD_SCOPE,
-    state,
-    prompt: 'consent',
-  });
-  res.json({ url: `${DISCORD_AUTHORIZE_URL}?${params.toString()}` });
+  res.json({ url });
 });
 
-app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
-  const error =
-    typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
-  const code =
-    typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
-  const state =
-    typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
-  const stateNonce = req.cookies?.[STATE_COOKIE_NAME] as string | undefined;
+async function retourConnexion(
+  provider: Fournisseur,
+  req: express.Request,
+  res: express.Response
+): Promise<void> {
+  // Le code est dans l'adresse de cette page : ni cache, ni Referer.
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  if (!fournisseursActifs().includes(provider)) {
+    res.status(404).type('text').send('Ce moyen de connexion n’est pas disponible.');
+    return;
+  }
+  const { nom } = FOURNISSEURS[provider];
+  const lire = (cle: string) =>
+    typeof req.query[cle] === 'string' ? (req.query[cle] as string) : undefined;
+  const echec = (statut: number, message: string) => {
+    res.status(statut).type('html').send(renderOAuthCallbackHtml(provider, message));
+  };
 
+  const etat = consumeOAuthState(
+    provider,
+    lire('state'),
+    req.cookies?.[STATE_COOKIE_NAME] as string | undefined
+  );
   res.clearCookie(STATE_COOKIE_NAME, STATE_COOKIE_BASE);
-
-  if (error || !code || !consumeOAuthState(state, stateNonce)) {
-    res
-      .status(400)
-      .type('html')
-      .send(renderOAuthCallbackHtml(false, error || 'État OAuth invalide'));
+  if (!etat) {
+    echec(400, 'La demande de connexion a expiré ou ne vient pas de ce navigateur.');
+    return;
+  }
+  const code = lire('code');
+  if (lire('error') || !code) {
+    echec(400, `Connexion avec ${nom} annulée ou refusée.`);
     return;
   }
 
   try {
-    const tokenResp = await fetch(DISCORD_TOKEN_URL, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id: process.env['DISCORD_CLIENT_ID'] || '',
-        client_secret: process.env['DISCORD_CLIENT_SECRET'] || '',
-        code,
-        redirect_uri: getRedirectUri('/auth/callback'),
-      }),
-    });
-
-    const tokenData = (await tokenResp.json()) as {
-      access_token?: string;
-      error?: string;
-    };
-    if (!tokenResp.ok || !tokenData.access_token) {
-      throw new Error(tokenData.error || 'Échec de l’échange de jeton Discord');
-    }
-
-    const userResp = await fetch(DISCORD_USER_URL, {
-      headers: {
-        Authorization: `Bearer ${tokenData.access_token}`,
-      },
-    });
-    if (!userResp.ok) {
-      throw new Error('Impossible de récupérer le profil Discord');
-    }
-
-    const discordRaw = (await userResp.json()) as {
-      id: string;
-      username: string;
-      global_name?: string | null;
-      avatar?: string | null;
-    };
-
-    const avatarUrl = discordRaw.avatar
-      ? `https://cdn.discordapp.com/avatars/${discordRaw.id}/${discordRaw.avatar}.png?size=128`
-      : null;
-
-    const userProfile: DiscordUserProfile = {
-      id: discordRaw.id,
-      username: discordRaw.username,
-      globalName: discordRaw.global_name ?? null,
-      avatarUrl,
-    };
-
+    const user = await lireProfil(provider, code, getRedirectUri(provider), etat.verifier);
+    deleteSession(req.cookies?.[SESSION_COOKIE_NAME] as string | undefined);
     const sessionId = crypto.randomBytes(32).toString('hex');
-    saveSession(sessionId, tokenData.access_token, userProfile);
+    saveSession(sessionId, user);
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
       ...BASE_COOKIE_OPTIONS,
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
-    res.type('html').send(renderOAuthCallbackHtml(true));
+    res.type('html').send(renderOAuthCallbackHtml(provider));
   } catch (err) {
-    console.error('Discord OAuth callback error:', err);
-    res
-      .status(500)
-      .type('html')
-      .send(renderOAuthCallbackHtml(false, 'Erreur lors de la connexion Discord'));
+    console.error(
+      `Connexion ${provider} ratée :`,
+      err instanceof Error ? err.message : 'erreur inconnue'
+    );
+    echec(502, `${nom} ne répond pas correctement pour le moment.`);
   }
+}
+
+for (const provider of NOMS_FOURNISSEURS) {
+  app.get(FOURNISSEURS[provider].retour, (req, res) => {
+    void retourConnexion(provider, req, res);
+  });
+}
+app.get('/auth/callback/*', (_req, res) => {
+  res.status(404).type('text').send('Page introuvable.');
 });
 
 app.get('/api/auth/status', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const session = getSession(sid);
+  const providers = fournisseursActifs();
+  res.set('Cache-Control', 'no-store');
   res.json({
-    configured: isDiscordConfigured(),
+    providers,
+    // Lu par les pages ouvertes avant la v0.3.0, qui ne connaissent que Discord.
+    configured: providers.includes('discord'),
     connected: Boolean(session),
     user: session ? session.user : null,
   });
@@ -196,15 +159,15 @@ app.get('/api/interne/qr.png', (req, res) => {
   void routeQrInterne(req, res);
 });
 
-// Cloud QR History Endpoints (authenticated by Discord session)
+// Cloud QR History Endpoints (session Google, GitHub ou Discord)
 app.get('/api/history', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const session = getSession(sid);
   if (!session) {
-    res.status(401).json({ error: 'Non connecté à Discord' });
+    res.status(401).json({ error: 'Non connecté' });
     return;
   }
-  const items = readUserHistory(session.user.id);
+  const items = readUserHistory(session.user);
   res.json({ items });
 });
 
@@ -216,7 +179,7 @@ app.post('/api/history', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const session = getSession(sid);
   if (!session) {
-    res.status(401).json({ error: 'Non connecté à Discord' });
+    res.status(401).json({ error: 'Non connecté' });
     return;
   }
   const body = req.body as Partial<StoredQRItem>;
@@ -242,7 +205,7 @@ app.post('/api/history', (req, res) => {
         ? body.previewDataUrl
         : undefined,
   };
-  const items = upsertUserHistoryItem(session.user.id, cleanItem);
+  const items = upsertUserHistoryItem(session.user, cleanItem);
   res.json({ items });
 });
 
@@ -254,7 +217,7 @@ app.post('/api/history/sync', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const session = getSession(sid);
   if (!session) {
-    res.status(401).json({ error: 'Non connecté à Discord' });
+    res.status(401).json({ error: 'Non connecté' });
     return;
   }
   const rawItems = Array.isArray(req.body?.items)
@@ -283,7 +246,7 @@ app.post('/api/history/sync', (req, res) => {
           : undefined,
     }));
 
-  const items = mergeUserHistory(session.user.id, cleanItems);
+  const items = mergeUserHistory(session.user, cleanItems);
   res.json({ items });
 });
 
@@ -295,7 +258,7 @@ app.delete('/api/history/:id', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   const session = getSession(sid);
   if (!session) {
-    res.status(401).json({ error: 'Non connecté à Discord' });
+    res.status(401).json({ error: 'Non connecté' });
     return;
   }
   const itemId = String(req.params['id'] || '').slice(0, 80);
@@ -303,7 +266,7 @@ app.delete('/api/history/:id', (req, res) => {
     res.status(400).json({ error: 'Identifiant manquant' });
     return;
   }
-  const items = deleteUserHistoryItem(session.user.id, itemId);
+  const items = deleteUserHistoryItem(session.user, itemId);
   res.json({ items });
 });
 

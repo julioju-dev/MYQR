@@ -13,7 +13,7 @@ ENV NODE_ENV=production PORT=3000
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/server.mjs /app/package.json ./
-# Historique Discord : volume monté sur /app/.data (propriétaire uid 1000 = node)
+# Historiques : volume monté sur /app/.data (propriétaire uid 1000 = node)
 RUN mkdir -p .data && chown node:node .data
 USER node
 EXPOSE 3000

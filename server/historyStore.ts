@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { type CompteId, idValide } from './fournisseurs.ts';
 
-const DATA_DIR = path.resolve('.data', 'discord_history');
+// Un dossier par fournisseur : le même numéro chez deux fournisseurs ne désigne jamais le même historique.
+// « discord_history » est le dossier d'origine : les historiques Discord existants restent où ils sont.
+const DATA_ROOT = path.resolve('.data');
 const MAX_SAVED_ITEMS = 60;
 
 export interface StoredQRItem {
@@ -16,20 +19,16 @@ export interface StoredQRItem {
   previewDataUrl?: string;
 }
 
-function getSafeUserFilePath(discordUserId: string): string | null {
-  if (!/^\d{15,25}$/.test(discordUserId)) {
-    return null;
-  }
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const resolved = path.resolve(DATA_DIR, `${discordUserId}.json`);
-  if (!resolved.startsWith(DATA_DIR + path.sep)) {
-    return null;
-  }
-  return resolved;
+function getSafeUserFilePath(compte: CompteId): string | null {
+  // Fournisseur dans une liste fermée, identifiant en chiffres seulement : pas de traversée possible.
+  if (!idValide(compte)) return null;
+  const dir = path.join(DATA_ROOT, `${compte.provider}_history`);
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${compte.id}.json`);
 }
 
-export function readUserHistory(discordUserId: string): StoredQRItem[] {
-  const filePath = getSafeUserFilePath(discordUserId);
+export function readUserHistory(compte: CompteId): StoredQRItem[] {
+  const filePath = getSafeUserFilePath(compte);
   if (!filePath || !fs.existsSync(filePath)) return [];
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
@@ -41,10 +40,10 @@ export function readUserHistory(discordUserId: string): StoredQRItem[] {
 }
 
 export function writeUserHistory(
-  discordUserId: string,
+  compte: CompteId,
   items: StoredQRItem[]
 ): StoredQRItem[] {
-  const filePath = getSafeUserFilePath(discordUserId);
+  const filePath = getSafeUserFilePath(compte);
   if (!filePath) return [];
   const trimmed = items.slice(0, MAX_SAVED_ITEMS);
   fs.writeFileSync(filePath, JSON.stringify(trimmed), 'utf8');
@@ -52,20 +51,20 @@ export function writeUserHistory(
 }
 
 export function upsertUserHistoryItem(
-  discordUserId: string,
+  compte: CompteId,
   item: StoredQRItem
 ): StoredQRItem[] {
-  const existing = readUserHistory(discordUserId).filter(
+  const existing = readUserHistory(compte).filter(
     (entry) => entry.id !== item.id
   );
-  return writeUserHistory(discordUserId, [item, ...existing]);
+  return writeUserHistory(compte, [item, ...existing]);
 }
 
 export function mergeUserHistory(
-  discordUserId: string,
+  compte: CompteId,
   incomingItems: StoredQRItem[]
 ): StoredQRItem[] {
-  const existing = readUserHistory(discordUserId);
+  const existing = readUserHistory(compte);
   const byId = new Map<string, StoredQRItem>();
   for (const item of existing) {
     if (item && typeof item.id === 'string') byId.set(item.id, item);
@@ -78,15 +77,15 @@ export function mergeUserHistory(
   const merged = Array.from(byId.values()).sort((a, b) =>
     (b.updatedAt || '').localeCompare(a.updatedAt || '')
   );
-  return writeUserHistory(discordUserId, merged);
+  return writeUserHistory(compte, merged);
 }
 
 export function deleteUserHistoryItem(
-  discordUserId: string,
+  compte: CompteId,
   itemId: string
 ): StoredQRItem[] {
-  const filtered = readUserHistory(discordUserId).filter(
+  const filtered = readUserHistory(compte).filter(
     (entry) => entry.id !== itemId
   );
-  return writeUserHistory(discordUserId, filtered);
+  return writeUserHistory(compte, filtered);
 }

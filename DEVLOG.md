@@ -14,15 +14,27 @@
   - Entrée minimale (contenu `url` ou `text`, couleurs, niveau, aperçu = le PNG) : le studio complète le reste à l'ouverture (`normalizeProjectConfig`).
   - Échec de l'écriture : le QR est quand même renvoyé, avec `X-Myqr-Garde: non`.
 - 20/12/2026 (v0.2.1) : contact julioju.com, balise `contact.js` telle que donnée par le propriétaire (bouton flottant par défaut), dans `index.html`. Aucune CSP côté serveur, rien d’autre à ouvrir.
+- 22/12/2026 (v0.3.0) : demande du propriétaire, connexion avec GitHub, Google et Discord sur tous ses projets.
+  - `server/fournisseurs.ts` : les trois fournisseurs (OAuth2 « code » à la main, pas de dépendance). `server/oauthHelpers.ts` garde états, sessions et page de retour.
+  - Un fournisseur = un compte (comme Beamly) : pas d'e-mail demandé, donc pas de rattachement possible, et c'est dit dans l'interface.
+  - Compte = (fournisseur, identifiant numérique). Un dossier par fournisseur ; `discord_history` reste tel quel, aucune migration, retour à la v0.2.1 possible (elle ignore les deux autres dossiers).
+  - État à usage unique lié au navigateur ET au fournisseur, PKCE S256 pour Google et GitHub, cookies en `SameSite=Lax` (avant : `None`, utile seulement dans le cadre d'AI Studio), `Secure` dès que `APP_URL` est en https.
+  - Le jeton d'accès n'est plus gardé en mémoire : il ne servait qu'à lire le profil.
+  - La page de retour prévient le site par `postMessage` et par `BroadcastChannel`, au cas où un fournisseur coupe le lien entre les fenêtres. La fenêtre s'ouvre pendant le clic, avant l'appel réseau, pour ne pas être bloquée au téléphone.
+  - Adresse de retour Discord et `/api/auth/url` (sans fournisseur) inchangées. Route interne inchangée.
 
 ## Routes
 | Route | Accès | Rôle |
 |---|---|---|
-| `GET /api/auth/url`, `GET /auth/callback`, `GET /api/auth/status`, `POST /api/auth/logout` | libre | connexion Discord |
-| `GET/POST /api/history`, `POST /api/history/sync`, `DELETE /api/history/:id` | session Discord | historique des QR |
+| `GET /api/auth/url/:fournisseur` (`google`, `github`, `discord` ; sans fournisseur : Discord) | libre | départ de la connexion |
+| `GET /auth/callback` (Discord), `/auth/callback/google`, `/auth/callback/github` | état à usage unique | retour de la connexion |
+| `GET /api/auth/status`, `POST /api/auth/logout` | libre | état de la connexion, déconnexion |
+| `GET/POST /api/history`, `POST /api/history/sync`, `DELETE /api/history/:id` | session | historique des QR |
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
+- v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
+- Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.
 - v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
 - v0.2.0 : en ligne depuis le 20/12 vers 20 h 28 (déployée par le propriétaire). À voir : une entrée « TV Boucherie · … » dans l'Historique après un vrai QR.
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).

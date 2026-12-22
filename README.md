@@ -1,22 +1,38 @@
 # MyQr — studio de QR codes
 
-Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Discord.
+Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Google, GitHub ou Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (v0.2.1, 20/12/2026)
+## État réel (v0.3.0, 22/12/2026)
 
 | Fonction | État |
 |---|---|
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
-| Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; pas revérifié dans cette version |
+| Connexion Google et GitHub (v0.3.0) | testée avec de faux fournisseurs seulement ; pas essayée en vrai, pas déployée ; demande des identifiants dans `.env` |
+| Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; code revu en v0.3.0 (testé avec un faux Discord), pas réessayé en vrai |
 | Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (10 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |
 | QR de TV Boucherie gardés dans l’historique (v0.2.0) | fonctionne en test automatique et en essai local de bout en bout ; en ligne depuis le 20/12 ; pas encore vu dans l’onglet Historique |
 | Bouton « Me contacter » (contact.js de julioju.com, v0.2.1) | en ligne depuis le 20/12 (balise vue sur la page servie) ; clic pas essayé par Claude |
 
 ## Configuration (`.env`, jamais dans Git)
-- `APP_URL`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` : connexion Discord.
+- `APP_URL` : adresse publique, sert à construire les adresses de retour.
+- Connexion : chaque fournisseur est facultatif. Sans ses deux valeurs, son bouton n'apparaît pas et ses routes répondent 404.
+
+| Fournisseur | Variables | Adresse de retour à déclarer chez lui |
+|---|---|---|
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `https://myqr.julioju.com/auth/callback/google` |
+| GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | `https://myqr.julioju.com/auth/callback/github` |
+| Discord | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | `https://myqr.julioju.com/auth/callback` (inchangée) |
+
 - `MYQR_CLE_INTERNE` (depuis v0.1.0) : clé partagée avec les applis qui appellent la route interne. Sans elle, la route répond 503. Après l'avoir ajoutée ou changée : **« Déployer »** dans le panel (pas « Redémarrer » : Docker ne relit le `.env` qu'en recréant le conteneur).
 - `MYQR_COMPTE_DISCORD` (depuis v0.2.0) : identifiant Discord (chiffres) du compte dont l'historique reçoit les QR créés depuis TV Boucherie. Sans lui, les QR sont faits mais pas gardés.
+
+## Comptes et historiques
+- Un fournisseur = un compte : se connecter avec Google puis avec Discord ouvre deux historiques différents. L'e-mail n'est pas demandé, donc rien n'est rapproché automatiquement.
+- À la connexion, les QR codes gardés dans le navigateur sont copiés dans le compte choisi.
+- Fichiers : `data/discord_history/` (inchangé), `data/google_history/`, `data/github_history/`, un fichier par identifiant.
+- Lu chez le fournisseur : identifiant, nom, image de profil. Gardé sur le serveur : l'historique seulement ; le nom et l'image restent en mémoire le temps de la session (7 jours au plus, perdue au redémarrage).
+- Les QR créés depuis TV Boucherie vont dans l'historique **Discord** de `MYQR_COMPTE_DISCORD` : se connecter avec Discord pour les voir.
 
 ## Route interne `GET /api/interne/qr.png`
 - En-tête `X-Cle-Interne` = `MYQR_CLE_INTERNE` (comparaison en temps constant). Clé absente côté serveur : 503 ; mauvaise clé : 403.
@@ -30,7 +46,7 @@ En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web
 npm install
 npm run lint     # types
 npm run build    # site (dist/)
-npm test         # construit server.mjs et teste la route interne
+npm test         # construit server.mjs, teste la connexion (faux fournisseurs) et la route interne
 ```
 Déploiement : depuis le panel (julioju.com/panel, bouton « Déployer »), pas de `docker compose` à la main.
 

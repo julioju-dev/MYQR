@@ -6,9 +6,9 @@ services:
     build: .
     container_name: myqr-web
     restart: unless-stopped
-    env_file: .env # APP_URL, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET (jamais dans Git)
+    env_file: .env # APP_URL, {GOOGLE,GITHUB,DISCORD}_CLIENT_ID et _CLIENT_SECRET (jamais dans Git)
     volumes:
-      - ./data:/app/.data # historique des QR par compte Discord ; propriétaire uid 1000
+      - ./data:/app/.data # historique des QR par compte (un dossier par fournisseur) ; propriétaire uid 1000
     expose:
       - "3000"
     networks: [web]

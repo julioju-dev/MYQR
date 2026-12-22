@@ -4,10 +4,10 @@ import { QRProjectConfig, WorkspaceTab } from '../types/qr';
 import { renderQRToCanvas } from '../utils/qrRenderer';
 import { QR_TEMPLATES } from '../data/presets';
 import { DEFAULT_QR_CONFIG } from '../utils/qrPayload';
-import { DiscordAuthState, DiscordConnectCard } from './DiscordConnectCard';
+import { AuthState, AccountConnectCard } from './AccountConnectCard';
 
 interface HomeViewProps {
-  auth: DiscordAuthState;
+  auth: AuthState;
   onStartWithUrl: (url: string) => void;
   onNavigate: (tab: WorkspaceTab) => void;
   onConnected: () => void;
@@ -86,7 +86,7 @@ export function HomeView({
           <div className="lg:col-span-7 flex flex-col justify-between gap-8">
             <div>
               <p className="text-xs font-medium text-slate-500">
-                Studio QR · Fonctionnement local &amp; sauvegarde Discord optionnelle
+                Studio QR · Fonctionnement local &amp; sauvegarde en ligne optionnelle
               </p>
               <h1
                 className="mt-3 font-bold tracking-tight text-slate-900 text-balance leading-[1.08]"
@@ -137,7 +137,7 @@ export function HomeView({
               </div>
             </div>
 
-            <DiscordConnectCard
+            <AccountConnectCard
               auth={auth}
               onConnected={onConnected}
               onLogout={onLogout}
@@ -196,7 +196,7 @@ export function HomeView({
               100 % local
             </p>
             <p className="mt-1 text-xs text-slate-600">
-              Génération et détourage dans le navigateur, sync Discord au choix
+              Génération et détourage dans le navigateur, sauvegarde en ligne au choix
             </p>
           </div>
         </div>
@@ -240,10 +240,10 @@ export function HomeView({
 
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-2">
             <h3 className="text-base font-semibold text-slate-900">
-              04. Contrôle optique réel et historique Discord
+              04. Contrôle optique réel et historique en ligne
             </h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Chaque modification est testée en direct par un décodeur optique réel afin de confirmer que le code reste lisible avant export. Connectez Discord pour conserver votre historique entre appareils.
+              Chaque modification est testée en direct par un décodeur optique réel afin de confirmer que le code reste lisible avant export. Connectez-vous avec Google, GitHub ou Discord pour conserver votre historique entre appareils.
             </p>
           </div>
         </div>
