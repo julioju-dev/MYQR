@@ -43,7 +43,7 @@
 
 ## Reste à faire
 - Pupille ronde : la vérification du studio (jsQR) se trompe souvent. Piste : un second lecteur, comme ZXing.
-- v0.5.0 : déployer, puis scanner un QR de chaque forme avec un téléphone.
+- v0.5.0 (en ligne le 27/12/2026) : scanner un QR de chaque forme avec un téléphone.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
 - Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.
 - v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
