@@ -2,6 +2,7 @@
 
 | Version | Date | Résumé | Déployée |
 |---|---|---|---|
+| [v0.4.2](v0.4.2.md) | 27/12/2026 | Repères pleins pour toutes les formes : « Arrondi » et « Barres » mieux lus | non |
 | [v0.4.1](v0.4.1.md) | 27/12/2026 | « Points » et « Losange » lisibles (repères pleins) | non |
 | [v0.4.0](v0.4.0.md) | 27/12/2026 | Forme de modules « ? » (points d’interrogation) | non |
 | [v0.3.1](v0.3.1.md) | 22/12/2026 | Copies `.env.bak-…` exclues de Git et de Docker | pas nécessaire (site inchangé) |

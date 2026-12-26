@@ -111,16 +111,9 @@ function isFinderModule(r: number, c: number, size: number): boolean {
   return false;
 }
 
-// Formes trop ajourées pour dessiner les repères : ils restent pleins, sinon les
-// lecteurs ne les trouvent pas et le code ne se lit plus.
-const SHAPES_WITH_SOLID_MARKS: QRStyleConfig['moduleShape'][] = [
-  'dots',
-  'diamond',
-  'question',
-];
-
 // Petits carrés de repérage (5 × 5 modules) que les lecteurs cherchent, en plus des trois
 // coins, à partir de la version 2 du QR code. Positions fixées par la norme.
+// Dessinés pleins quelle que soit la forme choisie : sinon les lecteurs les ratent.
 function isAlignmentModule(r: number, c: number, size: number): boolean {
   const version = (size - 17) / 4;
   if (version < 2) return false;
@@ -592,11 +585,7 @@ export function renderQRToCanvas(
       const x = offsetX + c * m;
       const y = offsetY + r * m;
 
-      const solidMark =
-        SHAPES_WITH_SOLID_MARKS.includes(style.moduleShape) &&
-        isAlignmentModule(r, c, matrix.size);
-
-      if (style.moduleShape === 'square' || solidMark) {
+      if (style.moduleShape === 'square' || isAlignmentModule(r, c, matrix.size)) {
         ctx.fillRect(x - 0.15, y - 0.15, m + 0.3, m + 0.3);
       } else if (style.moduleShape === 'rounded') {
         const pad = m * 0.06;
@@ -930,11 +919,7 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
       const x = offsetX + c * m;
       const y = offsetY + r * m;
 
-      const solidMark =
-        SHAPES_WITH_SOLID_MARKS.includes(style.moduleShape) &&
-        isAlignmentModule(r, c, matrix.size);
-
-      if (style.moduleShape === 'square' || solidMark) {
+      if (style.moduleShape === 'square' || isAlignmentModule(r, c, matrix.size)) {
         pathParts.push(
           `M${x.toFixed(2)},${y.toFixed(2)}h${(m + 0.2).toFixed(2)}v${(m + 0.2).toFixed(2)}h-${(m + 0.2).toFixed(2)}Z`
         );
