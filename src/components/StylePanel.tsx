@@ -84,12 +84,13 @@ export function StylePanel({
 }: StylePanelProps) {
   const labelCls = 'block text-xs font-medium text-slate-600 mb-1.5';
 
-  const moduleShapes: { id: ModuleShape; label: string }[] = [
+  const moduleShapes: { id: ModuleShape; label: string; title?: string }[] = [
     { id: 'square', label: 'Carré' },
     { id: 'rounded', label: 'Arrondi' },
     { id: 'dots', label: 'Points' },
     { id: 'diamond', label: 'Losange' },
     { id: 'bars', label: 'Barres' },
+    { id: 'question', label: '? ? ?', title: 'Points d’interrogation' },
   ];
 
   const eyeFrames: { id: EyeFrameShape; label: string }[] = [
@@ -179,11 +180,13 @@ export function StylePanel({
       {/* Module Geometry */}
       <div className="pt-2 border-t border-slate-200/80">
         <span className={labelCls}>Forme des modules</span>
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           {moduleShapes.map((item) => (
             <button
               key={item.id}
               type="button"
+              title={item.title}
+              aria-label={item.title}
               onClick={() => onChange({ ...style, moduleShape: item.id })}
               className={`py-2 px-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 style.moduleShape === item.id

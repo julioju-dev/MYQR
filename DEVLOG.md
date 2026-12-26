@@ -22,6 +22,10 @@
   - Le jeton d'accès n'est plus gardé en mémoire : il ne servait qu'à lire le profil.
   - La page de retour prévient le site par `postMessage` et par `BroadcastChannel`, au cas où un fournisseur coupe le lien entre les fenêtres. La fenêtre s'ouvre pendant le clic, avant l'appel réseau, pour ne pas être bloquée au téléphone.
   - Adresse de retour Discord et `/api/auth/url` (sans fournisseur) inchangées. Route interne inchangée.
+- 27/12/2026 (v0.4.0) : forme de modules « ? » (`question`), demandée par le propriétaire.
+  - Un seul tracé (`questionMarkPath`) pour le canvas (`Path2D`) et le SVG. Pas de police : même dessin partout. Le centre du module reste plein, c'est là que les lecteurs regardent.
+  - Les repères d'alignement restent pleins avec cette forme (`isAlignmentModule`) : sans cela, jsQR lisait 0 code sur 16.
+  - Pas de « ? » pour la pupille des coins : elle doit rester pleine pour que le QR soit trouvé.
 
 ## Routes
 | Route | Accès | Rôle |
@@ -33,6 +37,8 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
+- v0.4.0 : déployer, puis scanner un QR en « ? » avec un téléphone.
+- « Points » et « Losange » : garder aussi les repères pleins ? (3/16 et 0/16 lus par la vérification du studio le 27/12/2026.) Change un peu l'aspect des QR existants.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
 - Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.
 - v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.

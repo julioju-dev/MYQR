@@ -3,11 +3,13 @@
 Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Google, GitHub ou Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (code v0.3.1 ; site v0.3.0, 22/12/2026)
+## État réel (code v0.4.0, 27/12/2026 ; site v0.3.0)
 
 | Fonction | État |
 |---|---|
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
+| Forme de modules « ? » (v0.4.0) | lue 16 fois sur 16 par jsQR à 600 px, moins bien en dessous de 300 px ; pas encore en ligne, pas essayée avec un téléphone |
+| Formes « Points » et « Losange » | à vérifier : souvent signalées illisibles par la vérification du studio (essai du 27/12/2026) |
 | Connexion Google et GitHub (v0.3.0) | testée avec de faux fournisseurs seulement ; en ligne le 22/12/2026, pas essayée en vrai ; demande des identifiants dans `.env` |
 | Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; code revu en v0.3.0 (testé avec un faux Discord), pas réessayé en vrai |
 | Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (10 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |

@@ -111,6 +111,27 @@ function isFinderModule(r: number, c: number, size: number): boolean {
   return false;
 }
 
+// Petits carrés de repérage (5 × 5 modules) que les lecteurs cherchent, en plus des trois
+// coins, à partir de la version 2 du QR code. Positions fixées par la norme.
+function isAlignmentModule(r: number, c: number, size: number): boolean {
+  const version = (size - 17) / 4;
+  if (version < 2) return false;
+  const count = Math.floor(version / 7) + 2;
+  const step = size === 145 ? 26 : Math.ceil((size - 13) / (2 * count - 2)) * 2;
+  const centers = [6];
+  for (let i = count - 2; i >= 0; i--) centers.push(size - 7 - i * step);
+  const row = centers.find((p) => Math.abs(p - r) <= 2);
+  const col = centers.find((p) => Math.abs(p - c) <= 2);
+  if (row === undefined || col === undefined) return false;
+  // Pas de repère sur les trois coins, déjà pris par les yeux.
+  const last = size - 7;
+  return !(
+    (row === 6 && col === 6) ||
+    (row === 6 && col === last) ||
+    (row === last && col === 6)
+  );
+}
+
 export function getLogoMetrics(
   logo: QRLogoLayer,
   matrixPx: number,
@@ -251,6 +272,25 @@ function drawRoundedRectPath(
   if (tl > 0) ctx.quadraticCurveTo(x, y, x + tl, y);
   else ctx.lineTo(x, y);
   ctx.closePath();
+}
+
+// Un « ? » épais dans un module de côté m. Dessiné en tracé (pas en police) pour être
+// identique partout, canvas et SVG. Le centre du module reste plein : c'est là que
+// les lecteurs de QR codes regardent.
+function questionMarkPath(x: number, y: number, m: number): string {
+  const p = (u: number, v: number) => `${(x + u * m).toFixed(2)},${(y + v * m).toFixed(2)}`;
+  const r = (0.14 * m).toFixed(2);
+  const d = (0.28 * m).toFixed(2);
+  return (
+    `M${p(0.06, 0.34)}C${p(0.06, 0.12)} ${p(0.25, 0)} ${p(0.5, 0)}` +
+    `C${p(0.77, 0)} ${p(0.95, 0.13)} ${p(0.95, 0.34)}` +
+    `C${p(0.95, 0.51)} ${p(0.82, 0.58)} ${p(0.68, 0.65)}` +
+    `L${p(0.68, 0.71)}L${p(0.33, 0.71)}L${p(0.33, 0.52)}` +
+    `C${p(0.33, 0.4)} ${p(0.6, 0.4)} ${p(0.6, 0.31)}` +
+    `C${p(0.6, 0.26)} ${p(0.56, 0.23)} ${p(0.5, 0.23)}` +
+    `C${p(0.42, 0.23)} ${p(0.38, 0.27)} ${p(0.38, 0.34)}Z` +
+    `M${p(0.365, 0.87)}a${r},${r} 0 1,0 ${d},0a${r},${r} 0 1,0 -${d},0Z`
+  );
 }
 
 function drawFinderPatternCanvas(
@@ -544,7 +584,11 @@ export function renderQRToCanvas(
       const x = offsetX + c * m;
       const y = offsetY + r * m;
 
-      if (style.moduleShape === 'square') {
+      // Avec les « ? », les repères restent pleins : sinon le code ne se lit plus.
+      const solidMark =
+        style.moduleShape === 'question' && isAlignmentModule(r, c, matrix.size);
+
+      if (style.moduleShape === 'square' || solidMark) {
         ctx.fillRect(x - 0.15, y - 0.15, m + 0.3, m + 0.3);
       } else if (style.moduleShape === 'rounded') {
         const pad = m * 0.06;
@@ -567,6 +611,8 @@ export function renderQRToCanvas(
         ctx.lineTo(cx - d, cy);
         ctx.closePath();
         ctx.fill();
+      } else if (style.moduleShape === 'question') {
+        ctx.fill(new Path2D(questionMarkPath(x, y, m)));
       } else if (style.moduleShape === 'bars') {
         const leftDark =
           !isFinderModule(r, c - 1, matrix.size) &&
@@ -876,7 +922,11 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
       const x = offsetX + c * m;
       const y = offsetY + r * m;
 
-      if (style.moduleShape === 'square') {
+      // Avec les « ? », les repères restent pleins : sinon le code ne se lit plus.
+      const solidMark =
+        style.moduleShape === 'question' && isAlignmentModule(r, c, matrix.size);
+
+      if (style.moduleShape === 'square' || solidMark) {
         pathParts.push(
           `M${x.toFixed(2)},${y.toFixed(2)}h${(m + 0.2).toFixed(2)}v${(m + 0.2).toFixed(2)}h-${(m + 0.2).toFixed(2)}Z`
         );
@@ -899,6 +949,8 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
         pathParts.push(
           `M${cx.toFixed(2)},${(cy - d).toFixed(2)}L${(cx + d).toFixed(2)},${cy.toFixed(2)}L${cx.toFixed(2)},${(cy + d).toFixed(2)}L${(cx - d).toFixed(2)},${cy.toFixed(2)}Z`
         );
+      } else if (style.moduleShape === 'question') {
+        pathParts.push(questionMarkPath(x, y, m));
       } else if (style.moduleShape === 'bars') {
         const leftDark =
           !isFinderModule(r, c - 1, matrix.size) &&

@@ -9,7 +9,7 @@ export type QRContentType =
 
 export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 
-export type ModuleShape = 'square' | 'rounded' | 'dots' | 'diamond' | 'bars';
+export type ModuleShape = 'square' | 'rounded' | 'dots' | 'diamond' | 'bars' | 'question';
 export type EyeFrameShape = 'square' | 'rounded' | 'circle' | 'leaf';
 export type EyePupilShape = 'square' | 'rounded' | 'circle' | 'diamond';
 
