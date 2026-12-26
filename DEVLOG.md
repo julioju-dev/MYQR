@@ -26,6 +26,7 @@
   - Un seul tracé (`questionMarkPath`) pour le canvas (`Path2D`) et le SVG. Pas de police : même dessin partout. Le centre du module reste plein, c'est là que les lecteurs regardent.
   - Les repères d'alignement restent pleins avec cette forme (`isAlignmentModule`) : sans cela, jsQR lisait 0 code sur 16.
   - Pas de « ? » pour la pupille des coins : elle doit rester pleine pour que le QR soit trouvé.
+- 27/12/2026 (v0.4.1) : repères pleins aussi pour « Points » et « Losange » (`SHAPES_WITH_SOLID_MARKS`). Lecture par jsQR : 3/16 et 0/16 avant, 16/16 après.
 
 ## Routes
 | Route | Accès | Rôle |
@@ -37,8 +38,8 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
-- v0.4.0 : déployer, puis scanner un QR en « ? » avec un téléphone.
-- « Points » et « Losange » : garder aussi les repères pleins ? (3/16 et 0/16 lus par la vérification du studio le 27/12/2026.) Change un peu l'aspect des QR existants.
+- v0.4.1 : déployer, puis scanner un QR en « ? », en « Points » et en « Losange » avec un téléphone.
+- « Arrondi » et « Barres » : garder aussi les repères pleins ? (14/16 lus, 16/16 avec, essai du 27/12/2026.)
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
 - Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.
 - v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
