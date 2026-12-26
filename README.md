@@ -3,14 +3,16 @@
 Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Google, GitHub ou Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (code v0.4.2, 27/12/2026 ; site v0.3.0)
+## État réel (code v0.5.0 ; site v0.4.2, 27/12/2026)
 
 | Fonction | État |
 |---|---|
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
-| Forme de modules « ? » (v0.4.0) | lue 16 fois sur 16 par jsQR à 600 px, moins bien en dessous de 300 px ; pas encore en ligne, pas essayée avec un téléphone |
-| Formes « Points » et « Losange » (corrigées en v0.4.1) | lues 16 fois sur 16 par la vérification du studio ; pas encore en ligne, pas essayées avec un téléphone |
-| Formes « Arrondi » et « Barres » (corrigées en v0.4.2) | lues 16 fois sur 16 par la vérification du studio ; pas encore en ligne, pas essayées avec un téléphone |
+| Forme de modules « ? » (v0.4.0) | lue 16 fois sur 16 par jsQR à 600 px, moins bien en dessous de 300 px ; en ligne le 27/12/2026, vue dans Chrome, pas essayée avec un téléphone |
+| « ? » dans les coins et sa couleur (v0.5.0) | fonctionne en essai avec deux lecteurs ; pas encore en ligne, pas vu dans un navigateur |
+| Pupille ronde des coins | le studio annonce souvent à tort « Lecture impossible » ; un autre lecteur (ZXing) lit ces QR |
+| Formes « Points » et « Losange » (corrigées en v0.4.1) | lues 16 fois sur 16 par la vérification du studio ; en ligne le 27/12/2026, pas essayées avec un téléphone |
+| Formes « Arrondi » et « Barres » (corrigées en v0.4.2) | lues 16 fois sur 16 par la vérification du studio ; en ligne le 27/12/2026, pas essayées avec un téléphone |
 | Connexion Google et GitHub (v0.3.0) | testée avec de faux fournisseurs seulement ; en ligne le 22/12/2026, pas essayée en vrai ; demande des identifiants dans `.env` |
 | Connexion Discord et historique sur le serveur (`data/`) | en ligne depuis le 17/12/2026 (identifiants Discord dans `.env`) ; code revu en v0.3.0 (testé avec un faux Discord), pas réessayé en vrai |
 | Route interne `GET /api/interne/qr.png` (QR simple pour les autres applis du serveur, ex. TV Boucherie) | fonctionne en test automatique (10 tests sur le serveur construit) ; en ligne depuis le 20/12 (403 sans clé vu depuis Internet) |

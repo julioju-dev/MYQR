@@ -249,6 +249,28 @@ export function computeContrastRatio(fgHex: string, bgHex: string): number {
   return Math.round(((bright + 0.05) / (dark + 0.05)) * 10) / 10;
 }
 
+export const DEFAULT_EYE_QUESTION_COLOR = '#DC2626';
+
+// Le « ? » des coins est posé sur une pupille pleine. S'il s'en détache trop, les lecteurs
+// ne reconnaissent plus le coin et le QR devient illisible : sa couleur est donc rapprochée
+// de celle de la pupille tant que l'écart de gris dépasse 17 % de l'écart pupille / fond.
+const MAX_EYE_QUESTION_GAP = 0.17;
+
+export function getEyeQuestionColor(style: QRStyleConfig): string {
+  const gray = ([r, g, b]: [number, number, number]) => 0.299 * r + 0.587 * g + 0.114 * b;
+  const pupil = hexToRgb(style.customEyeColor ? style.eyeColor : style.fgColor);
+  const wanted = hexToRgb(style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR);
+  const range = gray(hexToRgb(style.transparentBg ? '#FFFFFF' : style.bgColor)) - gray(pupil);
+  const gap = range === 0 ? 0 : (gray(wanted) - gray(pupil)) / range;
+  const k = gap > MAX_EYE_QUESTION_GAP ? MAX_EYE_QUESTION_GAP / gap : 1;
+  return (
+    '#' +
+    pupil
+      .map((p, i) => Math.round(p + k * (wanted[i] - p)).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
 function drawRoundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -367,7 +389,7 @@ function drawFinderPatternCanvas(
     ctx.lineTo(px - 0.1 * m, cy);
     ctx.closePath();
     ctx.fill();
-  } else if (style.eyePupilShape === 'rounded') {
+  } else if (style.eyePupilShape === 'rounded' || style.eyePupilShape === 'question') {
     drawRoundedRectPath(ctx, px, py, pupilSize, pupilSize, [
       0.75 * m,
       0.75 * m,
@@ -375,6 +397,10 @@ function drawFinderPatternCanvas(
       0.75 * m,
     ]);
     ctx.fill();
+    if (style.eyePupilShape === 'question') {
+      ctx.fillStyle = getEyeQuestionColor(style);
+      ctx.fill(new Path2D(questionMarkPath(cx - 1.3 * m, cy - 1.3 * m, 2.6 * m)));
+    }
   } else {
     ctx.fillRect(px, py, pupilSize, pupilSize);
   }
@@ -842,9 +868,12 @@ function finderSvgElements(
     pupilEl = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(1.5 * m).toFixed(2)}" fill="${fillRef}" />`;
   } else if (style.eyePupilShape === 'diamond') {
     pupilEl = `<polygon fill="${fillRef}" points="${cx.toFixed(2)},${(py - 0.1 * m).toFixed(2)} ${(px + pupilSize + 0.1 * m).toFixed(2)},${cy.toFixed(2)} ${cx.toFixed(2)},${(py + pupilSize + 0.1 * m).toFixed(2)} ${(px - 0.1 * m).toFixed(2)},${cy.toFixed(2)}" />`;
-  } else if (style.eyePupilShape === 'rounded') {
+  } else if (style.eyePupilShape === 'rounded' || style.eyePupilShape === 'question') {
     const r = 0.75 * m;
     pupilEl = `<path fill="${fillRef}" d="${roundedRectSvgPath(px, py, pupilSize, pupilSize, [r, r, r, r])}" />`;
+    if (style.eyePupilShape === 'question') {
+      pupilEl += `<path fill="${getEyeQuestionColor(style)}" d="${questionMarkPath(cx - 1.3 * m, cy - 1.3 * m, 2.6 * m)}" />`;
+    }
   } else {
     pupilEl = `<rect x="${px.toFixed(2)}" y="${py.toFixed(2)}" width="${pupilSize.toFixed(2)}" height="${pupilSize.toFixed(2)}" fill="${fillRef}" />`;
   }

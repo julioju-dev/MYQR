@@ -2,9 +2,10 @@
 
 | Version | Date | Résumé | Déployée |
 |---|---|---|---|
-| [v0.4.2](v0.4.2.md) | 27/12/2026 | Repères pleins pour toutes les formes : « Arrondi » et « Barres » mieux lus | non |
-| [v0.4.1](v0.4.1.md) | 27/12/2026 | « Points » et « Losange » lisibles (repères pleins) | non |
-| [v0.4.0](v0.4.0.md) | 27/12/2026 | Forme de modules « ? » (points d’interrogation) | non |
+| [v0.5.0](v0.5.0.md) | 27/12/2026 | « ? » dans les coins, avec sa couleur | non |
+| [v0.4.2](v0.4.2.md) | 27/12/2026 | Repères pleins pour toutes les formes : « Arrondi » et « Barres » mieux lus | oui, 27/12/2026 (vu en v0.4.2) |
+| [v0.4.1](v0.4.1.md) | 27/12/2026 | « Points » et « Losange » lisibles (repères pleins) | oui, 27/12/2026 (vu en v0.4.2) |
+| [v0.4.0](v0.4.0.md) | 27/12/2026 | Forme de modules « ? » (points d’interrogation) | oui, 27/12/2026 (vu en v0.4.2) |
 | [v0.3.1](v0.3.1.md) | 22/12/2026 | Copies `.env.bak-…` exclues de Git et de Docker | pas nécessaire (site inchangé) |
 | [v0.3.0](v0.3.0.md) | 22/12/2026 | Connexion avec Google et GitHub, en plus de Discord | oui, 22/12/2026 (vu ; vrais Google et GitHub non essayés) |
 | [v0.2.1](v0.2.1.md) | 20/12/2026 | Bouton « Me contacter » (contact.js de julioju.com) | oui (20/12, balise vue sur la page en ligne) |

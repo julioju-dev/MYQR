@@ -8,6 +8,7 @@ import {
   QROuterFrameConfig,
   QRStyleConfig,
 } from '../types/qr';
+import { DEFAULT_EYE_QUESTION_COLOR } from '../utils/qrRenderer';
 
 interface StylePanelProps {
   style: QRStyleConfig;
@@ -100,11 +101,12 @@ export function StylePanel({
     { id: 'leaf', label: 'Feuille' },
   ];
 
-  const eyePupils: { id: EyePupilShape; label: string }[] = [
+  const eyePupils: { id: EyePupilShape; label: string; title?: string }[] = [
     { id: 'square', label: 'Carré' },
     { id: 'rounded', label: 'Arrondi' },
     { id: 'circle', label: 'Cercle' },
     { id: 'diamond', label: 'Losange' },
+    { id: 'question', label: '?', title: 'Point d’interrogation' },
   ];
 
   const errorLevels: { id: ErrorCorrectionLevel; label: string; pct: string }[] = [
@@ -229,6 +231,8 @@ export function StylePanel({
               <button
                 key={item.id}
                 type="button"
+                title={item.title}
+                aria-label={item.title}
                 onClick={() => onChange({ ...style, eyePupilShape: item.id })}
                 className={`py-1.5 px-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   style.eyePupilShape === item.id
@@ -275,7 +279,11 @@ export function StylePanel({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <span className={labelCls}>
-              {style.gradientType === 'solid' ? 'Couleur des modules' : 'Couleur départ'}
+              {style.gradientType !== 'solid'
+                ? 'Couleur départ'
+                : style.moduleShape === 'question'
+                  ? 'Couleur des « ? »'
+                  : 'Couleur des modules'}
             </span>
             <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
               <input
@@ -391,6 +399,31 @@ export function StylePanel({
               </div>
             )}
           </div>
+
+          {style.eyePupilShape === 'question' && (
+            <div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-slate-700">Couleur du « ? » des coins</span>
+                <div className="flex items-center gap-1.5 px-2 py-1 bg-white border border-slate-200 rounded-lg">
+                  <input
+                    type="color"
+                    value={style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR}
+                    onChange={(e) =>
+                      onChange({ ...style, eyeQuestionColor: e.target.value })
+                    }
+                    aria-label="Couleur du « ? » des coins"
+                    className="w-5 h-5 p-0 border-0 bg-transparent cursor-pointer"
+                  />
+                  <span className="text-[11px] font-mono text-slate-600 uppercase">
+                    {style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR}
+                  </span>
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Teinte rapprochée de celle du coin si besoin, pour que le QR reste lisible.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

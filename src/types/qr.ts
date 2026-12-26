@@ -11,7 +11,7 @@ export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 
 export type ModuleShape = 'square' | 'rounded' | 'dots' | 'diamond' | 'bars' | 'question';
 export type EyeFrameShape = 'square' | 'rounded' | 'circle' | 'leaf';
-export type EyePupilShape = 'square' | 'rounded' | 'circle' | 'diamond';
+export type EyePupilShape = 'square' | 'rounded' | 'circle' | 'diamond' | 'question';
 
 export type GradientType = 'solid' | 'linear-diagonal' | 'linear-vertical' | 'radial';
 export type LogoFrameShape = 'none' | 'square' | 'rounded' | 'circle';
@@ -59,6 +59,7 @@ export interface QRStyleConfig {
   fgColorSecondary: string;
   customEyeColor: boolean;
   eyeColor: string;
+  eyeQuestionColor?: string; // couleur du « ? » des coins (pupille 'question')
   bgColor: string;
   transparentBg: boolean;
   quietZone: number; // modules (1 to 6)

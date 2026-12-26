@@ -28,6 +28,9 @@
   - Pas de « ? » pour la pupille des coins : elle doit rester pleine pour que le QR soit trouvé.
 - 27/12/2026 (v0.4.1) : repères pleins aussi pour « Points » et « Losange » (`SHAPES_WITH_SOLID_MARKS`). Lecture par jsQR : 3/16 et 0/16 avant, 16/16 après.
 - 27/12/2026 (v0.4.2) : repères pleins pour toutes les formes, la liste `SHAPES_WITH_SOLID_MARKS` est retirée. « Arrondi » et « Barres » : 14/16 avant, 16/16 après.
+- 27/12/2026 (v0.5.0) : pupille « ? » (`eyePupilShape: 'question'`) et `eyeQuestionColor` (facultatif, les anciens QR n'en ont pas).
+  - `getEyeQuestionColor` limite l'écart de gris avec la pupille à 17 % de l'écart pupille / fond : au-delà, jsQR et ZXing ne reconnaissent plus le coin. À 20 %, ZXing perdait 1 QR sur 8.
+  - Écartés, illisibles : « ? » contrasté, pupille en forme de « ? », cadre en « ? ».
 
 ## Routes
 | Route | Accès | Rôle |
@@ -39,7 +42,8 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
-- v0.4.2 : déployer, puis scanner un QR de chaque forme avec un téléphone.
+- Pupille ronde : la vérification du studio (jsQR) se trompe souvent. Piste : un second lecteur, comme ZXing.
+- v0.5.0 : déployer, puis scanner un QR de chaque forme avec un téléphone.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
 - Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.
 - v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
