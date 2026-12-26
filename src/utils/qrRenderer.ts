@@ -1,5 +1,4 @@
 import QRCode from 'qrcode';
-import jsQR from 'jsqr';
 import {
   QROuterFrameConfig,
   QRLogoLayer,
@@ -7,6 +6,7 @@ import {
   QRStyleConfig,
   ScanVerificationResult,
 } from '../types/qr';
+import { decodeQR } from './qrDecoder';
 import { buildQRPayload } from './qrPayload';
 
 export interface QRMatrixInfo {
@@ -722,11 +722,11 @@ export function renderQRToCanvas(
   return { matrix, layout };
 }
 
-export function verifyQRScannability(
+export async function verifyQRScannability(
   config: QRProjectConfig,
   loadedLogos: Record<string, HTMLImageElement>,
   loadedBgImage: HTMLImageElement | null
-): ScanVerificationResult {
+): Promise<ScanVerificationResult> {
   const testCanvas = document.createElement('canvas');
   const testSize = 440;
   const { matrix } = renderQRToCanvas(
@@ -744,13 +744,7 @@ export function verifyQRScannability(
   const ctx = testCanvas.getContext('2d', { willReadFrequently: true });
   let decodedText: string | null = null;
   if (ctx) {
-    const imgData = ctx.getImageData(0, 0, testSize, testSize);
-    const decoded = jsQR(imgData.data, testSize, testSize, {
-      inversionAttempts: 'attemptBoth',
-    });
-    if (decoded && decoded.data) {
-      decodedText = decoded.data;
-    }
+    decodedText = await decodeQR(ctx.getImageData(0, 0, testSize, testSize));
   }
 
   const { touchesFinder, coveragePct } = checkLogosCoverage(

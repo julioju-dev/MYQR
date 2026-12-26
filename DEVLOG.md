@@ -31,6 +31,7 @@
 - 27/12/2026 (v0.5.0) : pupille « ? » (`eyePupilShape: 'question'`) et `eyeQuestionColor` (facultatif, les anciens QR n'en ont pas).
   - `getEyeQuestionColor` limite l'écart de gris avec la pupille à 17 % de l'écart pupille / fond : au-delà, jsQR et ZXing ne reconnaissent plus le coin. À 20 %, ZXing perdait 1 QR sur 8.
   - Écartés, illisibles : « ? » contrasté, pupille en forme de « ? », cadre en « ? ».
+- 27/12/2026 (v0.5.1) : `src/utils/qrDecoder.ts`, jsQR puis ZXing si échec. `zxing-wasm` figé en 3.1.9 ; le `.wasm` est servi par Vite (`?url`) au lieu du CDN par défaut. `verifyQRScannability` devient asynchrone, l'aperçu ignore un résultat périmé. `bun.lock` n'est pas mis à jour (l'image Docker installe avec npm, sans lui).
 
 ## Routes
 | Route | Accès | Rôle |
@@ -42,7 +43,6 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
-- Pupille ronde : la vérification du studio (jsQR) se trompe souvent. Piste : un second lecteur, comme ZXing.
 - v0.5.0 (en ligne le 27/12/2026) : scanner un QR de chaque forme avec un téléphone.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
 - Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.

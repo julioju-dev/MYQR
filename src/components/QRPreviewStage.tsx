@@ -88,7 +88,7 @@ export function QRPreviewStage({
   const [copied, setCopied] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  // Render preview canvas & run real jsQR scan check
+  // Render preview canvas & run real scan check
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -104,13 +104,18 @@ export function QRPreviewStage({
     matrixSizeRef.current = matrix.size;
     layoutRef.current = layout;
 
-    const timer = window.setTimeout(() => {
-      const result = verifyQRScannability(config, loadedLogos, loadedBgImage);
+    let stale = false;
+    const timer = window.setTimeout(async () => {
+      const result = await verifyQRScannability(config, loadedLogos, loadedBgImage);
+      if (stale) return;
       setVerification(result);
       onVerificationUpdate(result);
     }, 60);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
   }, [config, loadedLogos, loadedBgImage, onVerificationUpdate]);
 
   const activeLayers = config.logos.filter((l) => l.enabled && l.dataUrl);
@@ -478,7 +483,7 @@ export function QRPreviewStage({
           </div>
         </div>
 
-        {/* Real jsQR Decodability Feedback + 1-Click Quick Fixes */}
+        {/* Real Decodability Feedback + 1-Click Quick Fixes */}
         {verification && (
           <div
             className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs ${

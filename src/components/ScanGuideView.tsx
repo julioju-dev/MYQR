@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import jsQR from 'jsqr';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -7,6 +6,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { QRProjectConfig, ScanVerificationResult } from '../types/qr';
+import { decodeQR } from '../utils/qrDecoder';
 
 interface ScanGuideViewProps {
   config: QRProjectConfig;
@@ -31,7 +31,7 @@ export function ScanGuideView({
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
-      img.onload = () => {
+      img.onload = async () => {
         const canvas = document.createElement('canvas');
         const maxDim = 900;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
@@ -44,14 +44,8 @@ export function ScanGuideView({
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
-        const data = ctx.getImageData(0, 0, w, h);
-        const decoded = jsQR(data.data, w, h, {
-          inversionAttempts: 'attemptBoth',
-        });
-        setExternalResult({
-          ok: Boolean(decoded?.data),
-          text: decoded?.data ?? null,
-        });
+        const text = await decodeQR(ctx.getImageData(0, 0, w, h));
+        setExternalResult({ ok: Boolean(text), text });
       };
       img.src = reader.result as string;
     };
@@ -60,7 +54,7 @@ export function ScanGuideView({
 
   const checks = [
     {
-      label: 'Décodage optique (jsQR)',
+      label: 'Décodage optique',
       ok: Boolean(verification?.scannable),
       detail: verification?.scannable
         ? 'Contenu lu avec succès sur le rendu actuel'
