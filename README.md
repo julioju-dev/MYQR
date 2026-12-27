@@ -3,7 +3,7 @@
 Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Google, GitHub ou Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (code v0.6.2 ; site v0.6.1, 27/12/2026)
+## État réel (code et site v0.6.2, 27/12/2026)
 
 | Fonction | État |
 |---|---|
@@ -14,7 +14,7 @@ En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web
 | Nouvelles formes, coins, ambiances, mélange de couleurs, cadres et polices (v0.6.0) | 76 combinaisons essayées, toutes lues par les deux lecteurs ; en ligne le 27/12/2026 |
 | « Rendre lisible » (v0.6.0) | fonctionne en essai ; en ligne le 27/12/2026 |
 | Planche PDF au téléphone, déplacement du logo, alerte couleurs pâles, texte du SVG en tracés (v0.6.1) | en ligne le 27/12/2026, vu dans Chromium ; pas essayé sur un vrai téléphone |
-| Chevalet PDF, texte du verso centré (v0.6.2) | fonctionne en essai ; pas encore en ligne, pas imprimé |
+| Chevalet PDF, texte du verso centré (v0.6.2) | en ligne le 27/12/2026 (vu) ; pas imprimé |
 | « Partager l’image » (v0.6.0) | à vérifier sur un vrai téléphone |
 | Vérification par deux lecteurs, jsQR puis ZXing (v0.5.1) | fonctionne en essai, pupille ronde comprise ; en ligne le 27/12/2026 |
 | Formes « Points » et « Losange » (corrigées en v0.4.1) | lues 16 fois sur 16 par la vérification du studio ; en ligne le 27/12/2026, pas essayées avec un téléphone |
