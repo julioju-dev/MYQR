@@ -25,27 +25,35 @@ interface LogoStudioPanelProps {
   logos: QRLogoLayer[];
   selectedLayerId: string;
   bgImage: QRBackgroundImageConfig;
+  matrixSize: number;
   onSelectLayer: (id: string) => void;
   onChangeLogos: (next: QRLogoLayer[]) => void;
   onChangeBgImage: (next: QRBackgroundImageConfig) => void;
 }
 
-const POSITION_PRESETS: { label: string; x: number; y: number }[] = [
-  { label: 'Haut gauche', x: 24, y: 24 },
-  { label: 'Haut centre', x: 50, y: 22 },
-  { label: 'Haut droite', x: 76, y: 24 },
-  { label: 'Milieu gauche', x: 22, y: 50 },
-  { label: 'Centre exact', x: 50, y: 50 },
-  { label: 'Milieu droite', x: 78, y: 50 },
-  { label: 'Bas gauche', x: 24, y: 76 },
-  { label: 'Bas centre', x: 50, y: 78 },
-  { label: 'Bas droite', x: 76, y: 76 },
-];
+/** Neuf positions qui ne touchent jamais les trois grands coins (7 points de côté chacun). */
+function positionPresets(layer: QRLogoLayer, matrixSize: number) {
+  const half = layer.size / 2 + (layer.frameShape === 'none' ? 0 : layer.framePadding * 0.25);
+  const corner = Math.min(50, Math.ceil((7 / matrixSize) * 100 + half + 1));
+  const edge = Math.min(50, Math.max(22, Math.ceil(half + 6)));
+  return [
+    { label: 'Haut gauche', x: corner, y: corner },
+    { label: 'Haut centre', x: 50, y: edge },
+    { label: 'Haut droite', x: 100 - corner, y: corner },
+    { label: 'Milieu gauche', x: edge, y: 50 },
+    { label: 'Centre', x: 50, y: 50 },
+    { label: 'Milieu droite', x: 100 - edge, y: 50 },
+    { label: 'Bas gauche', x: corner, y: 100 - corner },
+    { label: 'Bas centre', x: 50, y: 100 - edge },
+    { label: 'Bas droite', x: 100 - Math.max(24, edge), y: 100 - Math.max(24, edge) },
+  ];
+}
 
 export function LogoStudioPanel({
   logos,
   selectedLayerId,
   bgImage,
+  matrixSize,
   onSelectLayer,
   onChangeLogos,
   onChangeBgImage,
@@ -73,7 +81,10 @@ export function LogoStudioPanel({
   const handleAddLayer = () => {
     if (logos.length >= 4) return;
     const newId = `layer-${Date.now()}`;
-    const offsetPos = logos.length === 1 ? { x: 78, y: 78, size: 15 } : { x: 22, y: 78, size: 15 };
+    const offsetPos = {
+      ...[{ x: 78, y: 78 }, { x: 22, y: 50 }, { x: 78, y: 50 }][logos.length - 1],
+      size: 15,
+    };
     const nextLayer = createEmptyLogoLayer(newId, {
       ...offsetPos,
       frameShape: 'circle',
@@ -194,9 +205,9 @@ export function LogoStudioPanel({
       <div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-medium text-slate-600">
-            Calques de logo ({logos.length}/4)
+            Logos ({logos.length}/4)
           </span>
-          {logos.length < 4 && (
+          {logos.length < 4 && logos.every((l) => l.dataUrl) && (
             <button
               type="button"
               onClick={handleAddLayer}
@@ -229,7 +240,7 @@ export function LogoStudioPanel({
                     {layer.dataUrl ? (
                       <img
                         src={layer.dataUrl}
-                        alt={layer.name || `Calque ${idx + 1}`}
+                        alt={layer.name || `Logo ${idx + 1}`}
                         className="max-w-full max-h-full object-contain"
                       />
                     ) : (
@@ -240,7 +251,7 @@ export function LogoStudioPanel({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-slate-900 truncate">
-                      {layer.name || `Calque ${idx + 1} (vide)`}
+                      {layer.name || 'Aucun logo pour l’instant'}
                     </p>
                     <p className="text-[11px] text-slate-500 font-mono tabular-nums">
                       {Math.round(layer.x)}% · {Math.round(layer.y)}% · {layer.size}%
@@ -258,7 +269,7 @@ export function LogoStudioPanel({
                         )
                       )
                     }
-                    title={layer.enabled ? 'Masquer ce calque' : 'Afficher ce calque'}
+                    title={layer.enabled ? 'Masquer ce logo' : 'Afficher ce logo'}
                     aria-label={layer.enabled ? 'Masquer' : 'Afficher'}
                     className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer shrink-0"
                   >
@@ -273,8 +284,8 @@ export function LogoStudioPanel({
                 <button
                   type="button"
                   onClick={() => handleRemoveLayer(layer.id)}
-                  title="Supprimer ce calque"
-                  aria-label="Supprimer le calque"
+                  title="Supprimer ce logo"
+                  aria-label="Supprimer le logo"
                   className="p-1.5 text-slate-400 hover:text-red-600 rounded cursor-pointer shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -287,7 +298,7 @@ export function LogoStudioPanel({
 
       {/* Active Layer Upload Dropzone */}
       <div className="pt-2 border-t border-slate-200/80">
-        <span className={labelCls}>Image du calque sélectionné</span>
+        <span className={labelCls}>Image du logo</span>
 
         <div
           onDragOver={(e) => {
@@ -350,7 +361,7 @@ export function LogoStudioPanel({
               <Upload className="w-4 h-4 text-slate-500" />
               <div className="text-center">
                 <p className="text-xs font-medium text-slate-800">
-                  Importer un logo sur ce calque
+                  Importer un logo
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   PNG, SVG, JPG, WebP ou collez avec Ctrl+V
@@ -511,7 +522,7 @@ export function LogoStudioPanel({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
               <Move className="w-3.5 h-3.5 text-blue-700" />
-              <span>Position du calque sélectionné</span>
+              <span>Position du logo</span>
             </div>
             <button
               type="button"
@@ -526,7 +537,7 @@ export function LogoStudioPanel({
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">
-            {POSITION_PRESETS.map((pos) => {
+            {positionPresets(selectedLayer, matrixSize).map((pos) => {
               const active =
                 Math.abs(selectedLayer.x - pos.x) <= 2 &&
                 Math.abs(selectedLayer.y - pos.y) <= 2;
@@ -656,7 +667,7 @@ export function LogoStudioPanel({
           </div>
 
           <div className="pt-2 border-t border-slate-200/80 space-y-3">
-            <span className={labelCls}>Cadre de détourage</span>
+            <span className={labelCls}>Cadre autour du logo</span>
             <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-lg">
               {(
                 [
@@ -701,7 +712,7 @@ export function LogoStudioPanel({
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-slate-600">Marge halo</span>
+                    <span className="text-slate-600">Marge autour</span>
                     <span className="font-mono tabular-nums text-slate-800">
                       {selectedLayer.framePadding}
                     </span>
@@ -734,10 +745,10 @@ export function LogoStudioPanel({
               />
               <div>
                 <span className="block text-sm font-medium text-slate-800">
-                  Évider les points sous ce logo
+                  Effacer les points sous le logo
                 </span>
                 <span className="block text-xs text-slate-500">
-                  Supprime les modules derrière ce calque pour une incrustation nette.
+                  Le logo se détache mieux.
                 </span>
               </div>
             </label>
@@ -747,7 +758,7 @@ export function LogoStudioPanel({
         <div className="flex items-center gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
           <Crosshair className="w-4 h-4 text-slate-400 shrink-0" />
           <span>
-            Importez une image, collez avec Ctrl+V ou choisissez une icône pour activer ce calque.
+            Importez une image, collez avec Ctrl+V ou choisissez une icône pour ajouter un logo.
           </span>
         </div>
       )}
@@ -757,7 +768,7 @@ export function LogoStudioPanel({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
             <ImageIcon className="w-3.5 h-3.5 text-slate-600" />
-            <span>Image de fond derrière les modules</span>
+            <span>Image de fond</span>
           </div>
           {bgImage.enabled && bgImage.dataUrl && (
             <button
@@ -837,7 +848,7 @@ export function LogoStudioPanel({
 
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-1">
-                  <span className="text-slate-600">Voile contraste</span>
+                  <span className="text-slate-600">Voile clair</span>
                   <span className="font-mono tabular-nums text-slate-800">
                     {bgImage.washOpacity}%
                   </span>

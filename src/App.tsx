@@ -20,9 +20,17 @@ import {
 import {
   createEmptyLogoLayer,
   DEFAULT_QR_CONFIG,
+  buildQRPayload,
   getPayloadSummary,
 } from './utils/qrPayload';
-import { generateQRSVG, renderQRToCanvas, verifyQRScannability } from './utils/qrRenderer';
+import { loadLabelFont } from './utils/labelOutline';
+import {
+  createQRMatrix,
+  generateQRSVG,
+  renderQRToCanvas,
+  verifyQRScannability,
+} from './utils/qrRenderer';
+import { Modal, MODAL_PRIMARY, MODAL_SECONDARY } from './components/Modal';
 import { QRTemplatePreset } from './data/presets';
 import { TopBar } from './components/TopBar';
 import { HomeView } from './components/HomeView';
@@ -72,6 +80,13 @@ function normalizeProjectConfig(
       ...(raw.outerFrame ?? {}),
     },
   };
+}
+
+/** Un nom jamais choisi à la main (une adresse, ou le résumé du contenu) suit le contenu. */
+function followContentName(prev: QRProjectConfig, content: QRProjectConfig['content']): string {
+  const automatic =
+    prev.name === getPayloadSummary(prev.content) || /^https?:\/\//i.test(prev.name.trim());
+  return automatic ? getPayloadSummary(content) : prev.name;
 }
 
 function loadSavedProjects(): SavedQRProject[] {
@@ -125,6 +140,8 @@ export default function App() {
   const [verification, setVerification] =
     useState<ScanVerificationResult | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
 
   const [auth, setAuth] = useState<AuthState>({
     loading: true,
@@ -434,8 +451,11 @@ export default function App() {
     link.click();
   }, [config, exportResolution, loadedLogos, loadedBgImage]);
 
-  const handleExportSvg = useCallback(() => {
-    const svgString = generateQRSVG(config, 1000);
+  const handleExportSvg = useCallback(async () => {
+    const { outerFrame } = config;
+    const needsFont = outerFrame.style !== 'none' && outerFrame.label.trim();
+    const labelFont = needsFont ? await loadLabelFont(outerFrame.labelFont ?? 'sans') : null;
+    const svgString = generateQRSVG(config, 1000, labelFont);
     const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -544,20 +564,28 @@ export default function App() {
   };
 
   const handleReset = () => {
-    commitConfig(() => DEFAULT_QR_CONFIG);
+    commitConfig((prev) => ({ ...DEFAULT_QR_CONFIG, name: prev.name, content: prev.content }));
     setSelectedLayerId(DEFAULT_QR_CONFIG.logos[0].id);
+    setConfirmReset(false);
+  };
+
+  const startWithUrl = (url: string, keepStyle: boolean) => {
+    commitConfig((prev) => {
+      const base = keepStyle ? prev : DEFAULT_QR_CONFIG;
+      const content = { ...prev.content, type: 'url' as const, url };
+      return { ...base, content, name: followContentName(prev, content) };
+    });
+    if (!keepStyle) setSelectedLayerId(DEFAULT_QR_CONFIG.logos[0].id);
+    setPendingUrl(null);
+    setEditorSection('content');
+    setActiveTab('editor');
   };
 
   const handleStartWithUrl = (url: string) => {
-    commitConfig((prev) => ({
-      ...prev,
-      content: {
-        ...prev.content,
-        type: 'url',
-        url,
-      },
-    }));
-    setActiveTab('editor');
+    const look = ({ style, outerFrame, bgImage, logos }: QRProjectConfig) =>
+      JSON.stringify([style, outerFrame, bgImage, logos.filter((l) => l.dataUrl)]);
+    if (look(config) === look(DEFAULT_QR_CONFIG)) startWithUrl(url, false);
+    else setPendingUrl(url);
   };
 
   // La page Vérification peut être ouverte sans passer par l'éditeur : elle a besoin de son résultat.
@@ -661,9 +689,9 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={handleReset}
-                      title="Réinitialiser par défaut"
-                      aria-label="Réinitialiser"
+                      onClick={() => setConfirmReset(true)}
+                      title="Effacer le style"
+                      aria-label="Effacer le style"
                       className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4" />
@@ -702,7 +730,11 @@ export default function App() {
                     <ContentPanel
                       content={config.content}
                       onChange={(content) =>
-                        commitConfig((prev) => ({ ...prev, content }))
+                        commitConfig((prev) => ({
+                          ...prev,
+                          content,
+                          name: followContentName(prev, content),
+                        }))
                       }
                     />
                   )}
@@ -711,6 +743,9 @@ export default function App() {
                       logos={config.logos}
                       selectedLayerId={selectedLayerId}
                       bgImage={config.bgImage}
+                      matrixSize={
+                        createQRMatrix(buildQRPayload(config.content), config.style.errorCorrection).size
+                      }
                       onSelectLayer={setSelectedLayerId}
                       onChangeLogos={(logos) =>
                         commitConfig((prev) => ({ ...prev, logos }))
@@ -747,7 +782,7 @@ export default function App() {
                   canRedo={redoStack.length > 0}
                   onUndo={handleUndo}
                   onRedo={handleRedo}
-                  onReset={handleReset}
+                  onReset={() => setConfirmReset(true)}
                   onConfigChange={(next) => commitConfig(() => next)}
                   onShare={handleShare}
                   config={config}
@@ -759,9 +794,6 @@ export default function App() {
                   onBackdropChange={setBackdrop}
                   onUpdateLogos={(logos) =>
                     commitConfig((prev) => ({ ...prev, logos }))
-                  }
-                  onStyleChange={(style) =>
-                    commitConfig((prev) => ({ ...prev, style }))
                   }
                   exportResolution={exportResolution}
                   onExportResolutionChange={setExportResolution}
@@ -839,13 +871,58 @@ export default function App() {
         )}
       </main>
 
-      <PrintSheetModal
-        open={printModalOpen}
-        config={config}
-        loadedLogos={loadedLogos}
-        loadedBgImage={loadedBgImage}
-        onClose={() => setPrintModalOpen(false)}
-      />
+      {printModalOpen && (
+        <PrintSheetModal
+          config={config}
+          loadedLogos={loadedLogos}
+          loadedBgImage={loadedBgImage}
+          onClose={() => setPrintModalOpen(false)}
+        />
+      )}
+
+      {pendingUrl !== null && (
+        <Modal
+          title="Garder votre style ?"
+          onClose={() => setPendingUrl(null)}
+          footer={
+            <>
+              <button type="button" onClick={() => startWithUrl(pendingUrl, true)} className={MODAL_SECONDARY}>
+                Garder le style
+              </button>
+              <button type="button" onClick={() => startWithUrl(pendingUrl, false)} className={MODAL_PRIMARY}>
+                Repartir de zéro
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-700">
+            Un QR code est déjà en cours, avec son logo et ses couleurs. Vous pouvez les reprendre
+            pour la nouvelle adresse, ou commencer un QR code neuf.
+          </p>
+        </Modal>
+      )}
+
+      {confirmReset && (
+        <Modal
+          title="Effacer le style ?"
+          onClose={() => setConfirmReset(false)}
+          footer={
+            <>
+              <button type="button" onClick={() => setConfirmReset(false)} className={MODAL_SECONDARY}>
+                Annuler
+              </button>
+              <button type="button" onClick={handleReset} className={MODAL_PRIMARY}>
+                Effacer le style
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-700">
+            Le logo, les couleurs, les formes et le cadre reviennent au départ. Votre adresse et le
+            nom du QR code sont gardés.
+          </p>
+        </Modal>
+      )}
     </div>
   );
 }

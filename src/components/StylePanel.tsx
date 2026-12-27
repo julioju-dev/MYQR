@@ -12,7 +12,7 @@ import {
   QRStyleConfig,
 } from '../types/qr';
 import { applyPalette, COLOR_PALETTES, surpriseStyle } from '../data/palettes';
-import { DEFAULT_EYE_QUESTION_COLOR } from '../utils/qrRenderer';
+import { computeContrastRatio, DEFAULT_EYE_QUESTION_COLOR } from '../utils/qrRenderer';
 import {
   eyeFramePath,
   eyePupilPath,
@@ -124,7 +124,7 @@ const LABEL_IDEAS = ['SCANNEZ-MOI', 'Voir le menu', 'Suivez-nous', 'Wi-Fi gratui
 
 const LABEL_FONTS: { id: LabelFont; label: string; cls: string }[] = [
   { id: 'sans', label: 'Moderne', cls: 'font-display' },
-  { id: 'serif', label: 'Classique', cls: 'font-[Georgia,serif]' },
+  { id: 'serif', label: 'Classique', cls: 'font-[Lora,Georgia,serif]' },
   { id: 'mono', label: 'Machine', cls: 'font-mono' },
 ];
 
@@ -242,6 +242,14 @@ function Toggle({
       <span>{label}</span>
     </label>
   );
+}
+
+const sameColor = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+function otherColor(style: QRStyleConfig): string {
+  const bg = style.transparentBg ? '#FFFFFF' : style.bgColor;
+  const choices = ['#1D4ED8', '#BE123C', '#38BDF8', '#FDE047'].filter((c) => !sameColor(c, style.fgColor));
+  return choices.find((c) => computeContrastRatio(c, bg) >= 4.5) ?? choices[0];
 }
 
 function paletteSwatch(p: (typeof COLOR_PALETTES)[number]): string {
@@ -373,6 +381,10 @@ export function StylePanel({
           onChange={(gradientType) =>
             set({
               gradientType,
+              // Deux couleurs identiques ne montreraient aucun dégradé.
+              ...(gradientType !== 'solid' && sameColor(style.fgColor, style.fgColorSecondary)
+                ? { fgColorSecondary: otherColor(style) }
+                : {}),
               ...(gradientType === 'mix' && !style.fgColorThird ? { fgColorThird: '#BE123C' } : {}),
             })
           }

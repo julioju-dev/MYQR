@@ -150,6 +150,7 @@ export interface SavedQRProject extends QRProjectConfig {
 
 export interface ScanVerificationResult {
   scannable: boolean;
+  level: 'ok' | 'warn' | 'bad'; // bad : illisible, ou couleurs trop pâles pour un vrai téléphone
   decodedText: string | null;
   moduleCount: number;
   logoCoveragePct: number;

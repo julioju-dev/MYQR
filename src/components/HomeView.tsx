@@ -21,7 +21,7 @@ export function HomeView({
   onConnected,
   onLogout,
 }: HomeViewProps) {
-  const [quickUrl, setQuickUrl] = useState('https://myqr.julioju.com');
+  const [quickUrl, setQuickUrl] = useState('');
   const heroCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -75,7 +75,9 @@ export function HomeView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onStartWithUrl(quickUrl.trim() || 'https://myqr.julioju.com');
+    const value = quickUrl.trim();
+    // « monsite.fr » tout seul n'ouvre rien sur un téléphone : on ajoute https://.
+    onStartWithUrl(/^[\w-]+(\.[\w-]+)+([/?#:]|$)/.test(value) ? `https://${value}` : value);
   };
 
   return (
@@ -95,7 +97,7 @@ export function HomeView({
                 Créez des QR codes avec votre logo incrusté où vous voulez.
               </h1>
               <p className="mt-4 text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
-                Importez vos logos, supprimez leur fond uni en un clic, positionnez plusieurs calques librement sur la matrice et exportez vos planches A4 prêtes à imprimer.
+                Importez vos logos, supprimez leur fond uni en un clic, placez plusieurs logos où vous voulez et exportez vos planches A4 prêtes à imprimer.
               </p>
 
               <form
@@ -106,8 +108,10 @@ export function HomeView({
                   type="text"
                   value={quickUrl}
                   onChange={(e) => setQuickUrl(e.target.value)}
-                  placeholder="https://votre-site.fr"
-                  aria-label="Lien ou texte à encoder"
+                  required
+                  autoCapitalize="none"
+                  placeholder="votre-site.fr"
+                  aria-label="Adresse de votre site"
                   className="flex-1 px-4 py-3 text-sm font-mono bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
                 />
                 <button
@@ -150,7 +154,7 @@ export function HomeView({
               <canvas
                 ref={heroCanvasRef}
                 className="w-full max-w-[260px] h-auto block rounded-lg shadow-sm"
-                aria-label="Exemple de QR code MyQr avec incrustation multi-calques"
+                aria-label="Exemple de QR code MyQr avec deux logos"
               />
             </div>
             <div className="w-full mt-4 flex items-center justify-between text-xs text-slate-600">
@@ -159,7 +163,7 @@ export function HomeView({
                 <span>Rendu en direct vérifié</span>
               </span>
               <span className="text-slate-500 tabular-nums">
-                2 calques · Correction H
+                2 logos · Correction H
               </span>
             </div>
           </div>
@@ -169,7 +173,7 @@ export function HomeView({
         <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-4 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
           <div>
             <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              4 calques
+              4 logos
             </p>
             <p className="mt-1 text-xs text-slate-600">
               Logos et badges superposables et déplaçables librement
@@ -213,7 +217,7 @@ export function HomeView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-2">
             <h3 className="text-base font-semibold text-slate-900">
-              01. Incrustation multi-calques et image de fond
+              01. Plusieurs logos et une image de fond
             </h3>
             <p className="text-sm text-slate-600 leading-relaxed">
               Déplacez votre logo principal au centre, ancrez un badge secondaire dans un coin, pivotez et redimensionnez directement sur le QR code, ou placez une photo en arrière-plan avec voile de contraste ajustable.

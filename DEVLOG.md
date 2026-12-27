@@ -39,6 +39,12 @@
   - Section `export` : seulement au téléphone ; sur grand écran elle équivaut à `style`.
   - contact.js pose son bouton directement dans `<body>` : il est caché par `body[data-editor]` sous 1024 px.
   - `.gitignore` : `data/` devient `/data/`, sinon `src/data/` était ignoré.
+- 27/12/2026 (v0.6.1) : corrections du rapport de test de Claude dans Chrome.
+  - `Modal.tsx` (`<dialog>` natif) pour toutes les fenêtres.
+  - `labelOutline.ts` : `opentype.js` et une police `@fontsource` (figée en 5.2.8, la 6 n'a plus de `.woff`) chargés seulement à l'export SVG d'un cadre avec texte.
+  - Repères d'alignement entiers dessinés comme les coins ; entamés par un logo, ils restent en carrés.
+  - `verification.level` (`ok`, `warn`, `bad`) : un QR décodé peut être `bad` si le contraste est sous 3.
+  - Bouton de contact : `position: static` imposé par `index.css` sur `body > button`.
 
 ## Routes
 | Route | Accès | Rôle |
@@ -50,6 +56,7 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
+- v0.6.1 : à déployer.
 - v0.6.0 (en ligne le 27/12/2026) : à essayer sur un vrai téléphone (éditeur, partage, scan).
 - v0.5.0 (en ligne le 27/12/2026) : scanner un QR de chaque forme avec un téléphone.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).

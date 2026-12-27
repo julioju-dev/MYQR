@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { X, Printer, Scissors } from 'lucide-react';
+import { Printer, Scissors } from 'lucide-react';
 import { QRProjectConfig } from '../types/qr';
+import { Modal, MODAL_PRIMARY, MODAL_SECONDARY } from './Modal';
 import { getPayloadSummary } from '../utils/qrPayload';
 import {
   exportA4PrintPDF,
@@ -9,7 +10,6 @@ import {
 } from '../utils/pdfExport';
 
 interface PrintSheetModalProps {
-  open: boolean;
   config: QRProjectConfig;
   loadedLogos: Record<string, HTMLImageElement>;
   loadedBgImage: HTMLImageElement | null;
@@ -17,7 +17,6 @@ interface PrintSheetModalProps {
 }
 
 export function PrintSheetModal({
-  open,
   config,
   loadedLogos,
   loadedBgImage,
@@ -31,8 +30,6 @@ export function PrintSheetModal({
   const [subtitleText, setSubtitleText] = useState(
     getPayloadSummary(config.content)
   );
-
-  if (!open) return null;
 
   const handleGenerate = () => {
     const opts: PrintSheetOptions = {
@@ -55,34 +52,24 @@ export function PrintSheetModal({
       : [1, 2];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="print-modal-title"
-    >
-      <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Printer className="w-4 h-4 text-blue-700" />
-            <h2
-              id="print-modal-title"
-              className="text-base font-semibold text-slate-900"
-            >
-              Export PDF A4 prêt à imprimer
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
-          >
-            <X className="w-4 h-4" />
+    <Modal
+      title="Planche PDF A4"
+      icon={<Printer className="w-4 h-4 text-blue-700" />}
+      size="large"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={MODAL_SECONDARY}>
+            Annuler
           </button>
-        </div>
-
-        <div className="p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+          <button type="button" onClick={handleGenerate} className={MODAL_PRIMARY}>
+            <Printer className="w-4 h-4" />
+            Télécharger
+          </button>
+        </>
+      }
+    >
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           {/* Options Column */}
           <div className="md:col-span-7 space-y-4">
             <div>
@@ -273,25 +260,6 @@ export function PrintSheetModal({
             </p>
           </div>
         </div>
-
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            onClick={handleGenerate}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Télécharger le PDF A4</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

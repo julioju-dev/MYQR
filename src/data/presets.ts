@@ -23,7 +23,7 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
     id: 'swiss-studio',
     name: 'Studio Classique',
     category: 'Éditorial · Haute lisibilité',
-    description: 'Modules carrés nets, contraste maximal et logo centré détouré.',
+    description: 'Points carrés nets, contraste maximal et logo centré détouré.',
     style: {
       errorCorrection: 'H',
       moduleShape: 'square',
@@ -58,7 +58,7 @@ export const QR_TEMPLATES: QRTemplatePreset[] = [
   },
   {
     id: 'cobalt-dual',
-    name: 'Cobalt Multi-Calques',
+    name: 'Cobalt Deux Logos',
     category: 'Marque · 2 logos incrustés',
     description: 'Logo principal centré + second badge étoile ancré en bas à droite.',
     style: {

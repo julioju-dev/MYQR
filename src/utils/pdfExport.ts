@@ -39,6 +39,14 @@ function drawCropMarks(
   doc.line(x + w, y + h + 0.8, x + w, y + h + markLen);
 }
 
+/** Texte sur une seule ligne, coupé par « ... » s'il est trop long. */
+function fitLine(doc: jsPDF, text: string, maxWidth: number): string {
+  if (doc.getTextWidth(text) <= maxWidth) return text;
+  let cut = text;
+  while (cut.length > 1 && doc.getTextWidth(`${cut}...`) > maxWidth) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}...`;
+}
+
 export function exportA4PrintPDF(
   config: QRProjectConfig,
   loadedLogos: Record<string, HTMLImageElement>,
@@ -60,14 +68,14 @@ export function exportA4PrintPDF(
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
+    compress: true,
   });
 
   const pageW = 210;
   const pageH = 297;
   const caption =
     options.titleText.trim() || config.name || getPayloadSummary(config.content);
-  const subtitle =
-    options.subtitleText.trim() || getPayloadSummary(config.content);
+  const subtitle = options.subtitleText.trim();
 
   if (options.layout === 'stickers') {
     const [colsStr, rowsStr] = options.stickerGrid.split('x');
@@ -90,7 +98,7 @@ export function exportA4PrintPDF(
         }
 
         const innerPad = 3.5;
-        const captionSpace = options.showCaption ? 7 : 0;
+        const captionSpace = options.showCaption ? (subtitle ? 10 : 7) : 0;
         const availW = cellW - innerPad * 2;
         const availH = cellH - innerPad * 2 - captionSpace;
 
@@ -103,16 +111,22 @@ export function exportA4PrintPDF(
 
         const imgX = cx + (cellW - drawW) / 2;
         const imgY = cy + innerPad + (availH - drawH) / 2;
-        doc.addImage(qrDataUrl, 'PNG', imgX, imgY, drawW, drawH);
+        doc.addImage(qrDataUrl, 'PNG', imgX, imgY, drawW, drawH, 'qr', 'FAST');
 
         if (options.showCaption) {
+          const textY = cy + cellH - 3.2;
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(cols >= 4 ? 7.5 : 9);
           doc.setTextColor(15, 23, 42);
-          doc.text(caption, cx + cellW / 2, cy + cellH - 3.2, {
+          doc.text(fitLine(doc, caption, cellW - 5), cx + cellW / 2, subtitle ? textY - 3.4 : textY, {
             align: 'center',
-            maxWidth: cellW - 5,
           });
+          if (subtitle) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(cols >= 4 ? 5.5 : 6.5);
+            doc.setTextColor(71, 85, 105);
+            doc.text(fitLine(doc, subtitle, cellW - 5), cx + cellW / 2, textY, { align: 'center' });
+          }
         }
       }
     }
@@ -153,7 +167,7 @@ export function exportA4PrintPDF(
         }
         const qrX = x + 6;
         const qrY = y + (cardH - qrH) / 2;
-        doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrW, qrH);
+        doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrW, qrH, 'qr', 'FAST');
 
         // Text block on right side of card
         const textX = qrX + qrW + 5;
@@ -229,7 +243,7 @@ export function exportA4PrintPDF(
 
     const bottomQrX = (pageW - drawW) / 2;
     const bottomQrY = halfH + 38;
-    doc.addImage(qrDataUrl, 'PNG', bottomQrX, bottomQrY, drawW, drawH);
+    doc.addImage(qrDataUrl, 'PNG', bottomQrX, bottomQrY, drawW, drawH, 'qr', 'FAST');
 
     // Top half (rotated 180° via rotated canvas so both sides of tent read upright!)
     const rotCanvas = document.createElement('canvas');
@@ -245,7 +259,7 @@ export function exportA4PrintPDF(
 
     const topQrX = (pageW - drawW) / 2;
     const topQrY = halfH - 38 - drawH;
-    doc.addImage(rotQrDataUrl, 'PNG', topQrX, topQrY, drawW, drawH);
+    doc.addImage(rotQrDataUrl, 'PNG', topQrX, topQrY, drawW, drawH, 'verso', 'FAST');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);

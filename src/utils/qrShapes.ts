@@ -196,6 +196,13 @@ export function eyeFramePath(shape: EyeFrameShape, x: number, y: number, m: numb
   );
 }
 
+/** Petit repère de 5 × 5 modules, aux angles adoucis comme les grands coins. À remplir en « evenodd ». */
+export function alignmentMarkPath(x: number, y: number, m: number): string {
+  const ring = (d: number, r: number) =>
+    roundedRect(x + d * m, y + d * m, (5 - 2 * d) * m, (5 - 2 * d) * m, [r * m, r * m, r * m, r * m]);
+  return ring(0, 1.1) + ring(1, 0.6) + ring(2, 0.25);
+}
+
 /** Pupille : 3 × 3 modules, au centre du coin dont (x, y) est l'angle haut-gauche. */
 export function eyePupilPath(shape: EyePupilShape, x: number, y: number, m: number): string {
   const cx = x + 3.5 * m;

@@ -84,7 +84,7 @@ export function TemplatesView({
           Modèles d’incrustation et de style
         </h1>
         <p className="mt-2 text-sm sm:text-base text-slate-600">
-          Appliquez une direction visuelle en un clic tout en conservant votre contenu actuel. Vous pourrez ensuite déplacer chaque calque librement.
+          Appliquez une direction visuelle en un clic tout en conservant votre contenu actuel. Vous pourrez ensuite déplacer chaque logo librement.
         </p>
       </div>
 

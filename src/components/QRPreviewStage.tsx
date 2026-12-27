@@ -18,11 +18,11 @@ import {
   CanvasBackdrop,
   QRLogoLayer,
   QRProjectConfig,
-  QRStyleConfig,
   ScanVerificationResult,
 } from '../types/qr';
 import {
   getOuterFrameLayout,
+  LABEL_FONTS,
   makeReadable,
   QRLayoutMetrics,
   renderQRToCanvas,
@@ -52,11 +52,10 @@ interface QRPreviewStageProps {
   backdrop: CanvasBackdrop;
   onBackdropChange: (next: CanvasBackdrop) => void;
   onUpdateLogos: (next: QRLogoLayer[]) => void;
-  onStyleChange: (next: QRStyleConfig) => void;
   exportResolution: number;
   onExportResolutionChange: (size: number) => void;
   onExportPng: () => void;
-  onExportSvg: () => void;
+  onExportSvg: () => Promise<void>;
   onOpenPrintModal: () => void;
   onCopyPng: () => Promise<boolean>;
   onSaveToHistory: () => void;
@@ -82,7 +81,6 @@ export function QRPreviewStage({
   backdrop,
   onBackdropChange,
   onUpdateLogos,
-  onStyleChange,
   exportResolution,
   onExportResolutionChange,
   onExportPng,
@@ -98,7 +96,12 @@ export function QRPreviewStage({
   const layoutRef = useRef<QRLayoutMetrics>(
     getOuterFrameLayout(config.outerFrame, 720)
   );
-  const dragStateRef = useRef<{ mode: DragMode; layerId: string } | null>(null);
+  const dragStateRef = useRef<{
+    mode: DragMode;
+    layerId: string;
+    grabX: number; // écart entre le doigt et le centre du logo, pour qu'il ne saute pas
+    grabY: number;
+  } | null>(null);
 
   const [verification, setVerification] = useState<ScanVerificationResult | null>(
     null
@@ -112,7 +115,22 @@ export function QRPreviewStage({
     y: false,
   });
   const [copyState, setCopyState] = useState<'idle' | 'ok' | 'failed'>('idle');
+  const [downloaded, setDownloaded] = useState<'png' | 'svg' | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  // Le canvas ne se redessine pas seul quand une police arrive : on l'attend, puis on le relance.
+  const labelFont = config.outerFrame.style === 'none' ? null : config.outerFrame.labelFont ?? 'sans';
+  const [readyFont, setReadyFont] = useState<string | null>(null);
+  useEffect(() => {
+    if (!labelFont) return;
+    let stale = false;
+    void document.fonts.load(`700 40px ${LABEL_FONTS[labelFont]}`).then(() => {
+      if (!stale) setReadyFont(labelFont);
+    }, () => {});
+    return () => {
+      stale = true;
+    };
+  }, [labelFont]);
 
   // Render preview canvas & run real scan check
   useEffect(() => {
@@ -142,7 +160,7 @@ export function QRPreviewStage({
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [config, loadedLogos, loadedBgImage, onVerificationUpdate]);
+  }, [config, loadedLogos, loadedBgImage, onVerificationUpdate, readyFont]);
 
   const activeLayers = config.logos.filter((l) => l.enabled && l.dataUrl);
   const selectedLayer =
@@ -190,15 +208,16 @@ export function QRPreviewStage({
     clientX: number,
     clientY: number,
     mode: DragMode,
-    layerId: string
+    layerId: string,
+    grab: { x: number; y: number }
   ) => {
     const layer = config.logos.find((l) => l.id === layerId);
     const coords = getPointerMatrixCoords(clientX, clientY);
     if (!coords || !layer) return;
 
     if (mode === 'move') {
-      let pctX = Math.max(8, Math.min(92, coords.pctX));
-      let pctY = Math.max(8, Math.min(92, coords.pctY));
+      let pctX = Math.max(8, Math.min(92, coords.pctX + grab.x));
+      let pctY = Math.max(8, Math.min(92, coords.pctY + grab.y));
 
       const snapX = Math.abs(pctX - 50) <= 2.4;
       const snapY = Math.abs(pctY - 50) <= 2.4;
@@ -241,21 +260,21 @@ export function QRPreviewStage({
     e.stopPropagation();
     onSelectLayer(layerId);
     stageBoxRef.current?.setPointerCapture(e.pointerId);
-    dragStateRef.current = { mode, layerId };
+    const layer = config.logos.find((l) => l.id === layerId);
+    const coords = getPointerMatrixCoords(e.clientX, e.clientY);
+    dragStateRef.current = {
+      mode,
+      layerId,
+      grabX: layer && coords ? layer.x - coords.pctX : 0,
+      grabY: layer && coords ? layer.y - coords.pctY : 0,
+    };
     setActiveDrag({ mode, layerId });
-    if (mode === 'move') {
-      applyDrag(e.clientX, e.clientY, mode, layerId);
-    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current) return;
-    applyDrag(
-      e.clientX,
-      e.clientY,
-      dragStateRef.current.mode,
-      dragStateRef.current.layerId
-    );
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    applyDrag(e.clientX, e.clientY, drag.mode, drag.layerId, { x: drag.grabX, y: drag.grabY });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -297,6 +316,12 @@ export function QRPreviewStage({
   const handleCopy = async () => {
     setCopyState((await onCopyPng()) ? 'ok' : 'failed');
     window.setTimeout(() => setCopyState('idle'), 2200);
+  };
+
+  const handleDownload = async (kind: 'png' | 'svg') => {
+    await (kind === 'png' ? onExportPng() : onExportSvg());
+    setDownloaded(kind);
+    window.setTimeout(() => setDownloaded(null), 4000);
   };
 
   const handleSave = () => {
@@ -358,7 +383,7 @@ export function QRPreviewStage({
                       rotation: 0,
                     })
                   }
-                  title="Recentrer le calque sélectionné"
+                  title="Recentrer le logo sélectionné"
                   className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -462,7 +487,7 @@ export function QRPreviewStage({
                       type="button"
                       aria-label="Redimensionner le logo"
                       onPointerDown={(e) => startDrag(e, 'resize', layer.id)}
-                      className={`studio-handle absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs bg-white border-2 border-blue-600 shadow-xs cursor-nwse-resize`}
+                      className={`studio-handle absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs bg-white border-2 border-blue-600 shadow-xs cursor-nwse-resize ${full ? '' : 'max-lg:hidden'}`}
                     />
                   </>
                 )}
@@ -517,7 +542,7 @@ export function QRPreviewStage({
           <div className="flex flex-wrap items-center gap-2 tabular-nums">
             <span>
               {verification
-                ? `${verification.moduleCount} × ${verification.moduleCount} modules`
+                ? `${verification.moduleCount} × ${verification.moduleCount} points`
                 : 'Calcul…'}
             </span>
             <span aria-hidden="true">·</span>
@@ -530,7 +555,7 @@ export function QRPreviewStage({
               <>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {activeLayers.length} calque{activeLayers.length > 1 ? 's' : ''} (
+                  {activeLayers.length} logo{activeLayers.length > 1 ? 's' : ''} (
                   {verification.logoCoveragePct}%)
                 </span>
               </>
@@ -545,31 +570,33 @@ export function QRPreviewStage({
             className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border text-xs ${
               full ? 'px-3.5 py-2.5' : 'px-2.5 py-2 lg:px-3.5 lg:py-2.5'
             } ${
-              verification.scannable && !verification.warning
+              verification.level === 'ok'
                 ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                : verification.scannable
+                : verification.level === 'warn'
                 ? 'bg-amber-50/80 border-amber-200 text-amber-900'
                 : 'bg-red-50/80 border-red-200 text-red-900'
             }`}
           >
             <div className="flex items-start gap-2.5 min-w-0">
-              {verification.scannable && !verification.warning ? (
+              {verification.level === 'ok' ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
               ) : (
                 <AlertTriangle
                   className={`w-4 h-4 shrink-0 mt-0.5 ${
-                    verification.scannable ? 'text-amber-700' : 'text-red-700'
+                    verification.level === 'warn' ? 'text-amber-700' : 'text-red-700'
                   }`}
                 />
               )}
               <div className="min-w-0">
                 <p className="font-semibold">
-                  {verification.scannable
-                    ? 'QR code lisible'
-                    : 'QR code illisible'}
+                  {!verification.scannable
+                    ? 'QR code illisible'
+                    : verification.level === 'bad'
+                    ? 'Risque de ne pas se lire'
+                    : 'QR code lisible'}
                 </p>
                 {verification.warning ? (
-                  <p className={`mt-0.5 ${full ? '' : 'max-lg:line-clamp-2'}`}>{verification.warning}</p>
+                  <p className="mt-0.5">{verification.warning}</p>
                 ) : (
                   <p className={`${full ? '' : 'max-lg:hidden'} mt-0.5 truncate`}>
                     Contenu décodé : {verification.decodedText}
@@ -580,7 +607,7 @@ export function QRPreviewStage({
 
             {verification.warning && (
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                {!verification.scannable && (
+                {(verification.level === 'bad' || verification.contrastRatio < 4.5) && (
                   <button
                     type="button"
                     onClick={() => onConfigChange(makeReadable(config, verification.contrastRatio))}
@@ -588,18 +615,6 @@ export function QRPreviewStage({
                   >
                     <Wrench className="w-3.5 h-3.5" />
                     <span>Rendre lisible</span>
-                  </button>
-                )}
-                {verification.scannable && config.style.errorCorrection !== 'H' && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onStyleChange({ ...config.style, errorCorrection: 'H' })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 text-slate-900 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                  >
-                    <Wrench className="w-3 h-3" />
-                    <span>Correction H</span>
                   </button>
                 )}
               </div>
@@ -687,20 +702,20 @@ export function QRPreviewStage({
 
             <button
               type="button"
-              onClick={onExportSvg}
+              onClick={() => void handleDownload('svg')}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-900 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>SVG</span>
+              {downloaded === 'svg' ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{downloaded === 'svg' ? 'Téléchargé' : 'SVG'}</span>
             </button>
 
             <button
               type="button"
-              onClick={onExportPng}
+              onClick={() => void handleDownload('png')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer max-lg:col-span-2 max-lg:order-first"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Télécharger en PNG</span>
+              {downloaded === 'png' ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+              <span aria-live="polite">{downloaded === 'png' ? 'Image téléchargée' : 'Télécharger en PNG'}</span>
             </button>
           </div>
         </div>

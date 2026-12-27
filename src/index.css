@@ -104,7 +104,7 @@ input[type="range"].studio-slider:focus-visible {
 }
 
 /* Au doigt : cibles de 44 px, et champs en 16 px (sinon l'iPhone zoome sur la page). */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 1023px) {
   button:not(.studio-handle),
   select {
     min-height: 44px;
@@ -144,9 +144,22 @@ input[type="range"].studio-slider:focus-visible {
   }
 }
 
-/* Bouton de contact (contact.js, styles en ligne) : au-dessus de la barre d'onglets de l'éditeur. */
+/* Bouton de contact (contact.js, styles en ligne) : posé en bas de page au lieu de flotter,
+   sinon il couvre des boutons utiles. Son texte et sa couleur viennent de My Control Center. */
+body {
+  background: #f6f7f9;
+}
+
+body > button[type="button"] {
+  position: static !important;
+  display: block;
+  margin: 24px auto;
+  box-shadow: none !important;
+}
+
 @media (max-width: 1023px) {
+  /* Place pour la barre d'onglets de l'éditeur. */
   body[data-editor] > button[type="button"] {
-    display: none !important;
+    margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 }

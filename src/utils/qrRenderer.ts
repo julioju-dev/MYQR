@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import type { Font } from 'opentype.js';
 import {
   QROuterFrameConfig,
   QRLogoLayer,
@@ -16,6 +17,7 @@ import {
   moduleColors,
   modulePath,
   roundedRect,
+  alignmentMarkPath,
 } from './qrShapes';
 
 export interface QRMatrixInfo {
@@ -138,22 +140,19 @@ function isFinderModule(r: number, c: number, size: number): boolean {
 // Petits carrés de repérage (5 × 5 modules) que les lecteurs cherchent, en plus des trois
 // coins, à partir de la version 2 du QR code. Positions fixées par la norme.
 // Dessinés pleins quelle que soit la forme choisie : sinon les lecteurs les ratent.
-function isAlignmentModule(r: number, c: number, size: number): boolean {
+function getAlignmentCenters(size: number): [number, number][] {
   const version = (size - 17) / 4;
-  if (version < 2) return false;
+  if (version < 2) return [];
   const count = Math.floor(version / 7) + 2;
   const step = size === 145 ? 26 : Math.ceil((size - 13) / (2 * count - 2)) * 2;
   const centers = [6];
   for (let i = count - 2; i >= 0; i--) centers.push(size - 7 - i * step);
-  const row = centers.find((p) => Math.abs(p - r) <= 2);
-  const col = centers.find((p) => Math.abs(p - c) <= 2);
-  if (row === undefined || col === undefined) return false;
   // Pas de repère sur les trois coins, déjà pris par les yeux.
   const last = size - 7;
-  return !(
-    (row === 6 && col === 6) ||
-    (row === 6 && col === last) ||
-    (row === last && col === 6)
+  return centers.flatMap((r) =>
+    centers
+      .filter((c) => !((r === 6 && c === 6) || (r === 6 && c === last) || (r === last && c === 6)))
+      .map((c): [number, number] => [r, c])
   );
 }
 
@@ -285,14 +284,22 @@ export function getEyeQuestionColor(style: QRStyleConfig): string {
   const pupil = hexToRgb(getPupilColor(style));
   const wanted = hexToRgb(style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR);
   const range = gray(hexToRgb(style.transparentBg ? '#FFFFFF' : style.bgColor)) - gray(pupil);
-  const gap = range === 0 ? 0 : (gray(wanted) - gray(pupil)) / range;
-  const k = gap > MAX_EYE_QUESTION_GAP ? MAX_EYE_QUESTION_GAP / gap : 1;
-  return (
-    '#' +
-    pupil
-      .map((p, i) => Math.round(p + k * (wanted[i] - p)).toString(16).padStart(2, '0'))
-      .join('')
-  );
+  const gapOf = (c: [number, number, number]) => (range === 0 ? 0 : (gray(c) - gray(pupil)) / range);
+  const toHex = (c: number[]) =>
+    '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const gap = gapOf(wanted);
+  if (gap <= MAX_EYE_QUESTION_GAP) return toHex(wanted);
+
+  // Sur une pupille foncée, une teinte pure (sans blanc) se voit bien mieux à gris égal.
+  const low = Math.min(...wanted);
+  const pure = wanted.map((v) => v - low) as [number, number, number];
+  if (range > 0 && Math.max(...pure) > 60) {
+    const target = gray(pupil) + MAX_EYE_QUESTION_GAP * range;
+    const k = Math.min(target / gray(pure), 255 / Math.max(...pure));
+    return toHex(pure.map((v) => v * k));
+  }
+  const k = MAX_EYE_QUESTION_GAP / gap;
+  return toHex(pupil.map((p, i) => p + k * (wanted[i] - p)));
 }
 
 function drawRoundedRectPath(
@@ -352,13 +359,26 @@ function buildQRPaths(
   const parts: string[][] = colors.map(() => []);
   const scale = Math.max(0.7, Math.min(1, style.moduleScale ?? 1));
 
+  // Repères entiers : dessinés comme des coins, avec leurs arrondis. S'ils sont entamés par
+  // un logo, leurs modules restants sont dessinés un par un, en carrés.
+  const alignment = new Map<number, boolean>(); // module → son repère est entier
+  const rounded = !['square', 'octagon'].includes(style.eyeFrameShape);
+  const marks: [number, number][] = [];
+  for (const [r0, c0] of getAlignmentCenters(size)) {
+    const cells = Array.from({ length: 25 }, (_, i) => [r0 - 2 + Math.floor(i / 5), c0 - 2 + (i % 5)]);
+    const whole = rounded && cells.every(([r, c]) => !isExcavated(r, c));
+    cells.forEach(([r, c]) => alignment.set(r * size + c, whole));
+    if (whole) marks.push([offsetX + (c0 - 2) * m, offsetY + (r0 - 2) * m]);
+  }
+
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       if (!isData(r, c)) continue;
       const x = offsetX + c * m;
       const y = offsetY + r * m;
-      if (isAlignmentModule(r, c, size)) {
-        parts[0].push(modulePath('square', x, y, m));
+      const mark = alignment.get(r * size + c);
+      if (mark !== undefined) {
+        if (!mark) parts[0].push(modulePath('square', x, y, m));
         continue;
       }
       // Mélange de couleurs : tirage fixe, pour que le QR ne change pas d'un rendu à l'autre.
@@ -388,7 +408,8 @@ function buildQRPaths(
   ];
   return {
     modules: colors.map((color, i) => ({ color, path: parts[i].join('') })),
-    frames: eyes.map(([x, y]) => eyeFramePath(style.eyeFrameShape, x, y, m)).join(''),
+    frames: eyes.map(([x, y]) => eyeFramePath(style.eyeFrameShape, x, y, m)).join('') +
+      marks.map(([x, y]) => alignmentMarkPath(x, y, m)).join(''),
     pupils: eyes.map(([x, y]) => eyePupilPath(style.eyePupilShape, x, y, m)).join(''),
     symbols: eyes
       .map(([x, y]) => eyeSymbolPath(style.eyePupilShape, x, y, m) ?? '')
@@ -401,9 +422,9 @@ function getPupilColor(style: QRStyleConfig): string {
   return style.customEyeColor ? style.eyeColor : style.fgColor;
 }
 
-const LABEL_FONTS = {
+export const LABEL_FONTS = {
   sans: '"Plus Jakarta Sans", Arial, sans-serif',
-  serif: 'Georgia, "Times New Roman", serif',
+  serif: '"Lora", Georgia, serif',
   mono: '"JetBrains Mono", Menlo, monospace',
 };
 
@@ -565,13 +586,15 @@ export function renderQRToCanvas(
     if (label.text) {
       ctx.fillStyle = label.color;
       ctx.font = `700 ${label.fontSize}px ${label.font}`;
+      const fit = Math.min(1, (layout.bannerW * 0.88) / ctx.measureText(label.text).width);
+      const fontSize = label.fontSize * fit; // un texte long devient plus petit, jamais écrasé
+      ctx.font = `700 ${fontSize}px ${label.font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(
         label.text,
         layout.bannerX + layout.bannerW / 2,
-        layout.bannerY + layout.bannerH / 2 + label.fontSize * 0.03,
-        layout.bannerW * 0.88
+        layout.bannerY + layout.bannerH / 2 + fontSize * 0.03
       );
     }
   }
@@ -736,39 +759,53 @@ export async function verifyQRScannability(
   );
 
   let warning: string | null = null;
-  if (!decodedText) {
-    if (touchesFinder) {
-      warning =
-        'Un logo recouvre un coin de repérage (œil). Déplacez-le ou réduisez sa taille.';
-    } else if (config.bgImage?.enabled && config.bgImage.washOpacity < 35) {
-      warning =
-        'L’image de fond réduit la lisibilité. Augmentez le voile de contraste.';
-    } else if (contrastRatio < 3) {
-      warning =
-        'Contraste trop faible entre les modules et le fond pour garantir la lecture.';
-    } else if (coveragePct > 28) {
-      warning =
-        'Surface des logos trop importante. Passez en correction H ou réduisez leur taille.';
-    } else {
-      warning =
-        'Le code n’a pas pu être décodé. Essayez d’augmenter la correction d’erreur (H) ou d’ajuster le logo.';
-    }
+  if (contrastRatio < 3) {
+    warning = 'Couleurs trop proches du fond : un téléphone risque de ne rien lire.';
+  } else if (!decodedText) {
+    if (touchesFinder) warning = 'Un logo couvre un des trois grands coins.';
+    else if (coveragePct > 10) warning = 'Le logo prend trop de place.';
+    else if (config.bgImage?.enabled) warning = 'L’image de fond gêne la lecture.';
+    else warning = 'Ce mélange de réglages ne se lit pas.';
   } else if (touchesFinder) {
-    warning =
-      'Attention : un logo frôle un coin de repérage. Certains lecteurs peuvent être plus lents.';
+    warning = 'Un logo frôle un des trois grands coins.';
   } else if (contrastRatio < 4.5) {
-    warning =
-      'Contraste modéré : privilégiez un contraste ≥ 4,5:1 pour l’impression.';
+    warning = 'Couleurs un peu pâles, surtout pour l’impression.';
   }
 
   return {
     scannable: Boolean(decodedText),
+    level: !decodedText || contrastRatio < 3 ? 'bad' : warning ? 'warn' : 'ok',
     decodedText,
     moduleCount: matrix.size,
     logoCoveragePct: coveragePct,
     touchesFinder,
     contrastRatio,
     warning,
+  };
+}
+
+/** Garde les teintes choisies, mais les fonce (ou les éclaircit sur fond sombre) jusqu'à un contraste sûr. */
+function readableColors(style: QRStyleConfig): Partial<QRStyleConfig> {
+  let bg = style.transparentBg ? '#FFFFFF' : style.bgColor;
+  if (Math.max(computeContrastRatio('#000000', bg), computeContrastRatio('#FFFFFF', bg)) < 8) {
+    bg = '#FFFFFF'; // fond ni clair ni foncé : aucune couleur ne s'en détache assez
+  }
+  const goal = computeContrastRatio('#000000', bg) >= 8 ? 0 : 255;
+  const fix = (hex: string) => {
+    const rgb = hexToRgb(hex);
+    for (let k = 0; k <= 1; k += 0.05) {
+      const c = '#' + rgb.map((v) => Math.round(v + k * (goal - v)).toString(16).padStart(2, '0')).join('');
+      if (computeContrastRatio(c, bg) >= 5) return c.toUpperCase();
+    }
+    return goal === 0 ? '#000000' : '#FFFFFF';
+  };
+  return {
+    bgColor: style.transparentBg ? style.bgColor : bg,
+    fgColor: fix(style.fgColor),
+    fgColorSecondary: fix(style.fgColorSecondary),
+    fgColorThird: style.fgColorThird && fix(style.fgColorThird),
+    eyeColor: fix(style.eyeColor),
+    pupilColor: style.pupilColor && fix(style.pupilColor),
   };
 }
 
@@ -786,15 +823,7 @@ export function makeReadable(config: QRProjectConfig, contrastRatio: number): QR
       errorCorrection: 'H',
       quietZone: Math.max(3, style.quietZone),
       moduleScale: 1,
-      ...(contrastRatio < 4.5
-        ? {
-            fgColor: '#0F172A',
-            bgColor: '#FFFFFF',
-            gradientType: 'solid' as const,
-            customEyeColor: false,
-            customPupilColor: false,
-          }
-        : {}),
+      ...(contrastRatio < 4.5 ? readableColors(style) : {}),
     },
     logos: config.logos.map((logo) => ({
       ...logo,
@@ -815,7 +844,12 @@ function escapeXml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string {
+/** labelFont : police déjà chargée, pour écrire le texte du cadre en tracés (identique partout). */
+export function generateQRSVG(
+  config: QRProjectConfig,
+  baseWidth = 1000,
+  labelFont: Font | null = null
+): string {
   const payload = buildQRPayload(config.content);
   const matrix = createQRMatrix(payload, config.style.errorCorrection);
   const { style, logos, bgImage, outerFrame } = config;
@@ -941,7 +975,20 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
     if (label.text) {
       const tx = layout.bannerX + layout.bannerW / 2;
       const ty = layout.bannerY + layout.bannerH / 2;
-      labelSvg = `<text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="${label.font.replace(/"/g, "'")}" font-weight="700" font-size="${label.fontSize}" fill="${label.color}">${escapeXml(label.text)}</text>`;
+const known =
+        labelFont && labelFont.stringToGlyphs(label.text).every((glyph) => glyph.index !== 0);
+      if (labelFont && known) {
+        const width = labelFont.getAdvanceWidth(label.text, label.fontSize);
+        const fontSize = label.fontSize * Math.min(1, (layout.bannerW * 0.88) / width);
+        const { ascender, descender, unitsPerEm } = labelFont;
+        const baseline = ty + fontSize * (0.03 + (ascender + descender) / 2 / unitsPerEm);
+        const x = tx - labelFont.getAdvanceWidth(label.text, fontSize) / 2;
+        labelSvg = `<path fill="${label.color}" d="${labelFont.getPath(label.text, x, baseline, fontSize).toPathData(2)}"/>`;
+      } else {
+        // Police absente, ou lettre qu'elle n'a pas : texte normal, réduit s'il est long.
+        const size = Math.min(label.fontSize, (layout.bannerW * 0.88) / (label.text.length * 0.66));
+        labelSvg = `<text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="${label.font.replace(/"/g, "'")}" font-weight="700" font-size="${size.toFixed(1)}" fill="${label.color}">${escapeXml(label.text)}</text>`;
+      }
     }
     if (frameStyle === 'bubble') {
       labelSvg = `<path fill="${outerFrame.bgColor}" d="${bubblePath(layout)}" />${labelSvg}`;
