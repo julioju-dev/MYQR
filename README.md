@@ -3,18 +3,18 @@
 Studio en ligne pour fabriquer des QR codes stylés (couleurs, logos, image de fond, cadre, export PNG / PDF, planche d'impression), avec un historique lié à un compte Google, GitHub ou Discord.
 En ligne sur https://myqr.julioju.com (conteneur `myqr-web`, réseau Docker `web`, derrière le Caddy partagé).
 
-## État réel (code v0.6.0 ; site v0.5.0, 27/12/2026)
+## État réel (code et site v0.6.0, 27/12/2026)
 
 | Fonction | État |
 |---|---|
 | Studio dans le navigateur (styles, logos, fond, export) | en ligne depuis le 17/12/2026 ; pas revérifié à l'écran dans cette version |
 | Forme de modules « ? » (v0.4.0) | lue 16 fois sur 16 par jsQR à 600 px, moins bien en dessous de 300 px ; en ligne le 27/12/2026, vue dans Chrome, pas essayée avec un téléphone |
 | « ? » dans les coins et sa couleur (v0.5.0) | en ligne le 27/12/2026, vu dans Chrome et lu par le studio ; pas essayé avec un téléphone |
-| Éditeur au téléphone : aperçu collé en haut, onglets en bas (v0.6.0) | fonctionne en essai (Chromium à la taille d’un téléphone) ; pas encore en ligne, pas essayé sur un vrai téléphone |
-| Nouvelles formes, coins, ambiances, mélange de couleurs, cadres et polices (v0.6.0) | 76 combinaisons essayées, toutes lues par les deux lecteurs ; pas encore en ligne |
-| « Rendre lisible » (v0.6.0) | fonctionne en essai ; pas encore en ligne |
+| Éditeur au téléphone : aperçu collé en haut, onglets en bas (v0.6.0) | fonctionne en essai (Chromium à la taille d’un téléphone) ; en ligne le 27/12/2026, pas essayé sur un vrai téléphone |
+| Nouvelles formes, coins, ambiances, mélange de couleurs, cadres et polices (v0.6.0) | 76 combinaisons essayées, toutes lues par les deux lecteurs ; en ligne le 27/12/2026 |
+| « Rendre lisible » (v0.6.0) | fonctionne en essai ; en ligne le 27/12/2026 |
 | « Partager l’image » (v0.6.0) | à vérifier sur un vrai téléphone |
-| Vérification par deux lecteurs, jsQR puis ZXing (v0.5.1) | fonctionne en essai, pupille ronde comprise ; pas encore en ligne |
+| Vérification par deux lecteurs, jsQR puis ZXing (v0.5.1) | fonctionne en essai, pupille ronde comprise ; en ligne le 27/12/2026 |
 | Formes « Points » et « Losange » (corrigées en v0.4.1) | lues 16 fois sur 16 par la vérification du studio ; en ligne le 27/12/2026, pas essayées avec un téléphone |
 | Formes « Arrondi » et « Barres » (corrigées en v0.4.2) | lues 16 fois sur 16 par la vérification du studio ; en ligne le 27/12/2026, pas essayées avec un téléphone |
 | Connexion Google et GitHub (v0.3.0) | testée avec de faux fournisseurs seulement ; en ligne le 22/12/2026, pas essayée en vrai ; demande des identifiants dans `.env` |

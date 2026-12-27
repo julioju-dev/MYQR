@@ -2,8 +2,8 @@
 
 | Version | Date | Résumé | Déployée |
 |---|---|---|---|
-| [v0.6.0](v0.6.0.md) | 27/12/2026 | Éditeur pensé pour le téléphone, beaucoup plus de personnalisation, « Rendre lisible » | non |
-| [v0.5.1](v0.5.1.md) | 27/12/2026 | Second lecteur (ZXing) : plus de fausse alerte avec la pupille ronde | non |
+| [v0.6.0](v0.6.0.md) | 27/12/2026 | Éditeur pensé pour le téléphone, beaucoup plus de personnalisation, « Rendre lisible » | oui, 27/12/2026 (vu) |
+| [v0.5.1](v0.5.1.md) | 27/12/2026 | Second lecteur (ZXing) : plus de fausse alerte avec la pupille ronde | oui, 27/12/2026 (vu en v0.6.0) |
 | [v0.5.0](v0.5.0.md) | 27/12/2026 | « ? » dans les coins, avec sa couleur | oui, 27/12/2026 (vu) |
 | [v0.4.2](v0.4.2.md) | 27/12/2026 | Repères pleins pour toutes les formes : « Arrondi » et « Barres » mieux lus | oui, 27/12/2026 (vu en v0.4.2) |
 | [v0.4.1](v0.4.1.md) | 27/12/2026 | « Points » et « Losange » lisibles (repères pleins) | oui, 27/12/2026 (vu en v0.4.2) |
