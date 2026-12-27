@@ -3,6 +3,7 @@ import {
   FileText,
   Image as ImageIcon,
   Palette,
+  Share,
   Undo2,
   Redo2,
   RotateCcw,
@@ -21,7 +22,7 @@ import {
   DEFAULT_QR_CONFIG,
   getPayloadSummary,
 } from './utils/qrPayload';
-import { generateQRSVG, renderQRToCanvas } from './utils/qrRenderer';
+import { generateQRSVG, renderQRToCanvas, verifyQRScannability } from './utils/qrRenderer';
 import { QRTemplatePreset } from './data/presets';
 import { TopBar } from './components/TopBar';
 import { HomeView } from './components/HomeView';
@@ -103,7 +104,7 @@ function loadDraftProject(): QRProjectConfig {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
-  const [editorSection, setEditorSection] = useState<EditorSection>('logo');
+  const [editorSection, setEditorSection] = useState<EditorSection>('content');
   const [config, setConfig] = useState<QRProjectConfig>(loadDraftProject);
   const [selectedLayerId, setSelectedLayerId] = useState<string>(
     () => config.logos[0]?.id ?? 'layer-1'
@@ -449,28 +450,33 @@ export default function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [config]);
 
-  const handleCopyPng = useCallback(async () => {
+  const renderPngBlob = useCallback(async () => {
     const canvas = document.createElement('canvas');
-    renderQRToCanvas(
-      canvas,
-      config,
-      exportResolution,
-      loadedLogos,
-      loadedBgImage
-    );
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/png')
-    );
-    if (blob && navigator.clipboard && 'write' in navigator.clipboard) {
-      try {
-        await navigator.clipboard.write([
-          new ClipboardItem({ 'image/png': blob }),
-        ]);
-      } catch {
-        // Ignore clipboard permission denial
-      }
-    }
+    renderQRToCanvas(canvas, config, exportResolution, loadedLogos, loadedBgImage);
+    return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   }, [config, exportResolution, loadedLogos, loadedBgImage]);
+
+  /** Renvoie false si le navigateur a refusé la copie. */
+  const handleCopyPng = useCallback(async (): Promise<boolean> => {
+    try {
+      // Safari exige que la copie parte tout de suite : on lui donne l'image en promesse.
+      const png = renderPngBlob().then((blob) => blob ?? Promise.reject(new Error('PNG vide')));
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [renderPngBlob]);
+
+  const handleShare = useCallback(async () => {
+    try {
+      const blob = await renderPngBlob();
+      if (!blob) return;
+      await navigator.share({ files: [new File([blob], 'qr-code.png', { type: 'image/png' })] });
+    } catch {
+      // Partage fermé par la personne : rien à signaler.
+    }
+  }, [renderPngBlob]);
 
   const handleSaveToHistory = useCallback(() => {
     const thumbCanvas = document.createElement('canvas');
@@ -554,14 +560,40 @@ export default function App() {
     setActiveTab('editor');
   };
 
+  // La page Vérification peut être ouverte sans passer par l'éditeur : elle a besoin de son résultat.
+  useEffect(() => {
+    if (activeTab !== 'verify') return;
+    let stale = false;
+    void verifyQRScannability(config, loadedLogos, loadedBgImage).then((result) => {
+      if (!stale) setVerification(result);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [activeTab, config, loadedLogos, loadedBgImage]);
+
+  // Au téléphone, l'aperçu suit l'écran et les onglets sont en bas (voir index.css pour le contact).
+  useEffect(() => {
+    document.body.toggleAttribute('data-editor', activeTab === 'editor');
+    window.scrollTo(0, 0);
+  }, [activeTab]);
+
+  const handleSelectSection = (id: EditorSection) => {
+    setEditorSection(id);
+    window.scrollTo(0, 0);
+  };
+
+  // « Exporter » n'existe qu'au téléphone : sur grand écran, l'export est sous l'aperçu.
+  const panelSection = editorSection === 'export' ? 'style' : editorSection;
+
   const sectionTabs: {
     id: EditorSection;
     label: string;
     icon: typeof FileText;
   }[] = [
     { id: 'content', label: 'Contenu', icon: FileText },
-    { id: 'logo', label: 'Logos & Fond', icon: ImageIcon },
-    { id: 'style', label: 'Style & Cadre', icon: Palette },
+    { id: 'logo', label: 'Logos', icon: ImageIcon },
+    { id: 'style', label: 'Style', icon: Palette },
   ];
 
   const hasAnyActiveLogo = config.logos.some((l) => l.enabled && l.dataUrl);
@@ -587,15 +619,15 @@ export default function App() {
         )}
 
         {activeTab === 'editor' && (
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <div className="max-w-[1440px] mx-auto lg:px-6 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:py-8">
+            <div className="flex flex-col-reverse lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
               {/* Left Configuration Column */}
               <section
                 aria-label="Paramètres du QR code"
-                className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden"
+                className={`${editorSection === 'export' ? 'hidden lg:block' : ''} lg:col-span-5 bg-white lg:border border-slate-200 lg:rounded-2xl lg:overflow-hidden`}
               >
                 {/* Project Title Bar + Undo / Redo / Reset */}
-                <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <div className="px-4 sm:px-5 py-3 lg:py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-2">
                   <input
                     type="text"
                     value={config.name}
@@ -606,7 +638,7 @@ export default function App() {
                     className="w-full min-w-0 text-base font-semibold text-slate-900 bg-transparent border-0 p-0 focus:outline-none focus:ring-0 truncate"
                     placeholder="Nom du QR code"
                   />
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="hidden lg:flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={handleUndo}
@@ -640,11 +672,11 @@ export default function App() {
                 </div>
 
                 {/* 3-Section Switcher */}
-                <div className="px-5 pt-4">
+                <div className="hidden lg:block px-5 pt-4">
                   <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
                     {sectionTabs.map((tab) => {
                       const Icon = tab.icon;
-                      const active = editorSection === tab.id;
+                      const active = panelSection === tab.id;
                       return (
                         <button
                           key={tab.id}
@@ -665,8 +697,8 @@ export default function App() {
                 </div>
 
                 {/* Active Panel Content */}
-                <div className="p-5">
-                  {editorSection === 'content' && (
+                <div className="px-4 py-5 sm:px-5">
+                  {panelSection === 'content' && (
                     <ContentPanel
                       content={config.content}
                       onChange={(content) =>
@@ -674,7 +706,7 @@ export default function App() {
                       }
                     />
                   )}
-                  {editorSection === 'logo' && (
+                  {panelSection === 'logo' && (
                     <LogoStudioPanel
                       logos={config.logos}
                       selectedLayerId={selectedLayerId}
@@ -688,7 +720,7 @@ export default function App() {
                       }
                     />
                   )}
-                  {editorSection === 'style' && (
+                  {panelSection === 'style' && (
                     <StylePanel
                       style={config.style}
                       outerFrame={config.outerFrame}
@@ -707,9 +739,17 @@ export default function App() {
               {/* Right Interactive Preview Stage */}
               <section
                 aria-label="Aperçu interactif du QR code"
-                className="lg:col-span-7 lg:sticky lg:top-24 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6"
+                className={`${editorSection === 'export' ? '' : 'sticky top-14 z-20 max-lg:landscape:static border-b shadow-sm shadow-slate-900/5'} lg:col-span-7 lg:sticky lg:top-24 bg-white lg:border border-slate-200 lg:rounded-2xl lg:shadow-none px-4 py-3 lg:p-6`}
               >
                 <QRPreviewStage
+                  full={editorSection === 'export'}
+                  canUndo={undoStack.length > 0}
+                  canRedo={redoStack.length > 0}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onReset={handleReset}
+                  onConfigChange={(next) => commitConfig(() => next)}
+                  onShare={handleShare}
                   config={config}
                   loadedLogos={loadedLogos}
                   loadedBgImage={loadedBgImage}
@@ -734,6 +774,40 @@ export default function App() {
                 />
               </section>
             </div>
+
+            <nav
+              aria-label="Étapes de création"
+              className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="grid grid-cols-4 max-w-lg mx-auto">
+                {[...sectionTabs, { id: 'export' as const, label: 'Exporter', icon: Share }].map(
+                  (tab) => {
+                    const Icon = tab.icon;
+                    const active = editorSection === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-current={active ? 'step' : undefined}
+                        onClick={() => handleSelectSection(tab.id)}
+                        className={`h-16 flex flex-col items-center justify-center gap-1 text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${
+                          active ? 'text-blue-800' : 'text-slate-600'
+                        }`}
+                      >
+                        <span
+                          className={`w-14 h-7 rounded-full flex items-center justify-center transition-colors ${
+                            active ? 'bg-blue-100' : ''
+                          }`}
+                        >
+                          <Icon className="w-5 h-5" />
+                        </span>
+                        {tab.label}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </nav>
           </div>
         )}
 

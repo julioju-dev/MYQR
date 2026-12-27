@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   AlertTriangle,
-  Download,
-  Copy,
-  Check,
   Bookmark,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
   Move,
-  RotateCcw,
-  Wrench,
   Printer,
+  Redo2,
+  RotateCcw,
+  Share2,
+  Undo2,
+  Wrench,
 } from 'lucide-react';
 import {
   CanvasBackdrop,
@@ -20,12 +23,27 @@ import {
 } from '../types/qr';
 import {
   getOuterFrameLayout,
+  makeReadable,
   QRLayoutMetrics,
   renderQRToCanvas,
   verifyQRScannability,
 } from '../utils/qrRenderer';
 
+// Le partage de fichiers n'existe que sur certains navigateurs (surtout les téléphones).
+const CAN_SHARE =
+  typeof navigator !== 'undefined' &&
+  typeof navigator.canShare === 'function' &&
+  navigator.canShare({ files: [new File([''], 'qr.png', { type: 'image/png' })] });
+
 interface QRPreviewStageProps {
+  full: boolean; // au téléphone : grand aperçu et export, sinon bandeau compact
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onConfigChange: (next: QRProjectConfig) => void;
+  onRedo: () => void;
+  onReset: () => void;
+  onShare: () => Promise<void>;
   config: QRProjectConfig;
   loadedLogos: Record<string, HTMLImageElement>;
   loadedBgImage: HTMLImageElement | null;
@@ -40,7 +58,7 @@ interface QRPreviewStageProps {
   onExportPng: () => void;
   onExportSvg: () => void;
   onOpenPrintModal: () => void;
-  onCopyPng: () => Promise<void>;
+  onCopyPng: () => Promise<boolean>;
   onSaveToHistory: () => void;
   onVerificationUpdate: (result: ScanVerificationResult) => void;
 }
@@ -48,6 +66,14 @@ interface QRPreviewStageProps {
 type DragMode = 'move' | 'resize' | 'rotate';
 
 export function QRPreviewStage({
+  full,
+  canUndo,
+  canRedo,
+  onUndo,
+  onConfigChange,
+  onRedo,
+  onReset,
+  onShare,
   config,
   loadedLogos,
   loadedBgImage,
@@ -85,7 +111,7 @@ export function QRPreviewStage({
     x: false,
     y: false,
   });
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'ok' | 'failed'>('idle');
   const [savedNotice, setSavedNotice] = useState(false);
 
   // Render preview canvas & run real scan check
@@ -269,9 +295,8 @@ export function QRPreviewStage({
   };
 
   const handleCopy = async () => {
-    await onCopyPng();
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    setCopyState((await onCopyPng()) ? 'ok' : 'failed');
+    window.setTimeout(() => setCopyState('idle'), 2200);
   };
 
   const handleSave = () => {
@@ -288,9 +313,9 @@ export function QRPreviewStage({
       : 'studio-grid-bg';
 
   return (
-    <div className="flex flex-col items-center w-full">
+    <div className={`flex w-full items-center lg:flex-col ${full ? 'flex-col' : 'gap-4'}`}>
       {/* Stage Top Toolbar */}
-      <div className="w-full flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className={`${full ? 'flex' : 'hidden lg:flex'} w-full flex-wrap items-center justify-between gap-3 mb-3`}>
         <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
           {(
             [
@@ -346,7 +371,7 @@ export function QRPreviewStage({
 
       {/* Main Interactive Preview Canvas */}
       <div
-        className={`w-full rounded-2xl border border-slate-200 p-6 sm:p-10 flex items-center justify-center transition-colors ${stageBgClass}`}
+        className={`${full ? 'w-full p-6 sm:p-10' : 'w-[42%] max-w-44 shrink-0 p-2 lg:w-full lg:max-w-none lg:p-10'} rounded-xl lg:rounded-2xl border border-slate-200 flex items-center justify-center transition-colors ${stageBgClass}`}
       >
         <div
           ref={stageBoxRef}
@@ -417,7 +442,7 @@ export function QRPreviewStage({
                   isDraggingThis
                     ? 'ring-2 ring-blue-600 bg-blue-500/10 opacity-100 z-20'
                     : isSelected
-                    ? 'ring-1 ring-blue-600/0 group-hover:ring-blue-600/80 opacity-0 group-hover:opacity-100 z-10'
+                    ? 'ring-1 ring-blue-600/0 group-hover:ring-blue-600/80 pointer-coarse:ring-blue-600/80 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 z-10'
                     : 'ring-1 ring-slate-400/0 group-hover:ring-slate-500/60 opacity-0 group-hover:opacity-80 z-10'
                 }`}
               >
@@ -427,17 +452,17 @@ export function QRPreviewStage({
                       type="button"
                       aria-label="Pivoter le logo"
                       onPointerDown={(e) => startDrag(e, 'rotate', layer.id)}
-                      className="absolute -top-6 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-blue-600 shadow-xs cursor-ew-resize"
+                      className={`studio-handle absolute -top-6 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-2 border-blue-600 shadow-xs cursor-ew-resize ${full ? '' : 'max-lg:hidden'}`}
                     />
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-px w-px h-2.5 bg-blue-600"
+                      className={`${full ? '' : 'max-lg:hidden'} pointer-events-none absolute -top-2.5 left-1/2 -translate-x-px w-px h-2.5 bg-blue-600`}
                     />
                     <button
                       type="button"
                       aria-label="Redimensionner le logo"
                       onPointerDown={(e) => startDrag(e, 'resize', layer.id)}
-                      className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs bg-white border-2 border-blue-600 shadow-xs cursor-nwse-resize"
+                      className={`studio-handle absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-xs bg-white border-2 border-blue-600 shadow-xs cursor-nwse-resize`}
                     />
                   </>
                 )}
@@ -457,8 +482,38 @@ export function QRPreviewStage({
       </div>
 
       {/* Unboxed Metadata & Real-Time Verification */}
-      <div className="w-full mt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <div className={`${full ? 'w-full mt-4' : 'flex-1 min-w-0 lg:w-full lg:mt-4'} space-y-3`}>
+        {!full && (
+          <div className="lg:hidden flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="Annuler"
+              className="w-11 h-11 inline-flex items-center justify-center text-slate-800 bg-slate-100 rounded-lg disabled:opacity-40 cursor-pointer"
+            >
+              <Undo2 className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              aria-label="Rétablir"
+              className="w-11 h-11 inline-flex items-center justify-center text-slate-800 bg-slate-100 rounded-lg disabled:opacity-40 cursor-pointer"
+            >
+              <Redo2 className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={onReset}
+              aria-label="Tout réinitialiser"
+              className="w-11 h-11 inline-flex items-center justify-center text-slate-800 bg-slate-100 rounded-lg cursor-pointer"
+            >
+              <RotateCcw className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+        <div className={`${full ? 'flex' : 'hidden lg:flex'} flex-wrap items-center justify-between gap-2 text-xs text-slate-600`}>
           <div className="flex flex-wrap items-center gap-2 tabular-nums">
             <span>
               {verification
@@ -486,7 +541,10 @@ export function QRPreviewStage({
         {/* Real Decodability Feedback + 1-Click Quick Fixes */}
         {verification && (
           <div
-            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs ${
+            role="status"
+            className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border text-xs ${
+              full ? 'px-3.5 py-2.5' : 'px-2.5 py-2 lg:px-3.5 lg:py-2.5'
+            } ${
               verification.scannable && !verification.warning
                 ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
                 : verification.scannable
@@ -507,13 +565,13 @@ export function QRPreviewStage({
               <div className="min-w-0">
                 <p className="font-semibold">
                   {verification.scannable
-                    ? 'QR code vérifié et scannable'
-                    : 'Lecture impossible dans cette configuration'}
+                    ? 'QR code lisible'
+                    : 'QR code illisible'}
                 </p>
                 {verification.warning ? (
-                  <p className="mt-0.5 opacity-90">{verification.warning}</p>
+                  <p className={`mt-0.5 ${full ? '' : 'max-lg:line-clamp-2'}`}>{verification.warning}</p>
                 ) : (
-                  <p className="mt-0.5 opacity-80 truncate font-mono text-[11px]">
+                  <p className={`${full ? '' : 'max-lg:hidden'} mt-0.5 truncate`}>
                     Contenu décodé : {verification.decodedText}
                   </p>
                 )}
@@ -522,7 +580,17 @@ export function QRPreviewStage({
 
             {verification.warning && (
               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                {config.style.errorCorrection !== 'H' && (
+                {!verification.scannable && (
+                  <button
+                    type="button"
+                    onClick={() => onConfigChange(makeReadable(config, verification.contrastRatio))}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-red-800 text-white rounded-md hover:bg-red-900 whitespace-nowrap cursor-pointer"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    <span>Rendre lisible</span>
+                  </button>
+                )}
+                {verification.scannable && config.style.errorCorrection !== 'H' && (
                   <button
                     type="button"
                     onClick={() =>
@@ -534,36 +602,13 @@ export function QRPreviewStage({
                     <span>Correction H</span>
                   </button>
                 )}
-                {verification.touchesFinder && selectedLayer && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateLayerById(selectedLayer.id, { x: 50, y: 50 })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 text-slate-900 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Recentrer</span>
-                  </button>
-                )}
-                {selectedLayer && selectedLayer.size > 24 && !verification.scannable && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateLayerById(selectedLayer.id, { size: 22 })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-300 text-slate-900 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                  >
-                    <span>Réduire à 22%</span>
-                  </button>
-                )}
               </div>
             )}
           </div>
         )}
 
         {/* Export & Print Sheet Bar */}
-        <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5">
+        <div className={`${full ? 'flex' : 'hidden lg:flex'} pt-2 flex-wrap items-center justify-between gap-2.5`}>
           <div className="flex items-center gap-2">
             <label
               htmlFor="export-res"
@@ -584,7 +629,17 @@ export function QRPreviewStage({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="max-lg:w-full max-lg:grid max-lg:grid-cols-2 flex flex-wrap items-center gap-2 max-lg:[&>button]:justify-center max-lg:[&>button]:text-sm">
+            {CAN_SHARE && (
+              <button
+                type="button"
+                onClick={() => void onShare()}
+                className="lg:hidden col-span-2 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Partager l’image</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleSave}
@@ -608,7 +663,7 @@ export function QRPreviewStage({
               onClick={handleCopy}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {copied ? (
+              {copyState === 'ok' ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Copié</span>
@@ -616,7 +671,7 @@ export function QRPreviewStage({
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Copier</span>
+                  <span>{copyState === 'failed' ? 'Copie refusée' : 'Copier'}</span>
                 </>
               )}
             </button>
@@ -642,10 +697,10 @@ export function QRPreviewStage({
             <button
               type="button"
               onClick={onExportPng}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer max-lg:col-span-2 max-lg:order-first"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>PNG HD</span>
+              <span>Télécharger en PNG</span>
             </button>
           </div>
         </div>

@@ -8,6 +8,15 @@ import {
 } from '../types/qr';
 import { decodeQR } from './qrDecoder';
 import { buildQRPayload } from './qrPayload';
+import {
+  eyeFramePath,
+  eyePupilPath,
+  eyeSymbolPath,
+  gradientLine,
+  moduleColors,
+  modulePath,
+  roundedRect,
+} from './qrShapes';
 
 export interface QRMatrixInfo {
   size: number;
@@ -74,7 +83,22 @@ export function getOuterFrameLayout(
     };
   }
 
-  // 'card'
+  if (style === 'bubble') {
+    const gap = Math.round(bannerH * 0.3);
+    return {
+      canvasWidth: baseWidth,
+      canvasHeight: baseWidth + gap + bannerH,
+      qrX: 0,
+      qrY: 0,
+      qrSize: baseWidth,
+      bannerX: 0,
+      bannerY: baseWidth + gap,
+      bannerW: baseWidth,
+      bannerH,
+    };
+  }
+
+  // 'card' et 'outline'
   const pad = Math.round(baseWidth * 0.055);
   const qrSize = baseWidth - pad * 2;
   const totalH = pad + qrSize + bannerH + Math.round(pad * 0.45);
@@ -251,14 +275,14 @@ export function computeContrastRatio(fgHex: string, bgHex: string): number {
 
 export const DEFAULT_EYE_QUESTION_COLOR = '#DC2626';
 
-// Le « ? » des coins est posé sur une pupille pleine. S'il s'en détache trop, les lecteurs
+// Le symbole des coins (« ? », cœur, étoile) est posé sur une pupille pleine. S'il s'en détache trop, les lecteurs
 // ne reconnaissent plus le coin et le QR devient illisible : sa couleur est donc rapprochée
 // de celle de la pupille tant que l'écart de gris dépasse 17 % de l'écart pupille / fond.
 const MAX_EYE_QUESTION_GAP = 0.17;
 
 export function getEyeQuestionColor(style: QRStyleConfig): string {
   const gray = ([r, g, b]: [number, number, number]) => 0.299 * r + 0.587 * g + 0.114 * b;
-  const pupil = hexToRgb(style.customEyeColor ? style.eyeColor : style.fgColor);
+  const pupil = hexToRgb(getPupilColor(style));
   const wanted = hexToRgb(style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR);
   const range = gray(hexToRgb(style.transparentBg ? '#FFFFFF' : style.bgColor)) - gray(pupil);
   const gap = range === 0 ? 0 : (gray(wanted) - gray(pupil)) / range;
@@ -297,113 +321,122 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-// Un « ? » épais dans un module de côté m. Dessiné en tracé (pas en police) pour être
-// identique partout, canvas et SVG. Le centre du module reste plein : c'est là que
-// les lecteurs de QR codes regardent.
-function questionMarkPath(x: number, y: number, m: number): string {
-  const p = (u: number, v: number) => `${(x + u * m).toFixed(2)},${(y + v * m).toFixed(2)}`;
-  const r = (0.14 * m).toFixed(2);
-  const d = (0.28 * m).toFixed(2);
+interface QRPaths {
+  modules: { color: string | null; path: string }[]; // color null : remplissage principal
+  frames: string;
+  pupils: string;
+  symbols: string;
+}
+
+/** Tracés du QR code, communs au canvas et au SVG. */
+function buildQRPaths(
+  matrix: QRMatrixInfo,
+  style: QRStyleConfig,
+  offsetX: number,
+  offsetY: number,
+  m: number,
+  isExcavated: (r: number, c: number) => boolean
+): QRPaths {
+  const { size } = matrix;
+  const isData = (r: number, c: number) =>
+    r >= 0 &&
+    c >= 0 &&
+    r < size &&
+    c < size &&
+    matrix.data[r * size + c] === 1 &&
+    !isFinderModule(r, c, size) &&
+    !isExcavated(r, c);
+
+  const mixed = style.gradientType === 'mix';
+  const colors = mixed ? moduleColors(style) : [null];
+  const parts: string[][] = colors.map(() => []);
+  const scale = Math.max(0.7, Math.min(1, style.moduleScale ?? 1));
+
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (!isData(r, c)) continue;
+      const x = offsetX + c * m;
+      const y = offsetY + r * m;
+      if (isAlignmentModule(r, c, size)) {
+        parts[0].push(modulePath('square', x, y, m));
+        continue;
+      }
+      // Mélange de couleurs : tirage fixe, pour que le QR ne change pas d'un rendu à l'autre.
+      const group = mixed ? ((r * 73856093) ^ (c * 19349663)) >>> 3 : 0;
+      parts[group % colors.length].push(
+        modulePath(
+          style.moduleShape,
+          x,
+          y,
+          m,
+          {
+            top: isData(r - 1, c),
+            right: isData(r, c + 1),
+            bottom: isData(r + 1, c),
+            left: isData(r, c - 1),
+          },
+          scale
+        )
+      );
+    }
+  }
+
+  const eyes = [
+    [offsetX, offsetY],
+    [offsetX + (size - 7) * m, offsetY],
+    [offsetX, offsetY + (size - 7) * m],
+  ];
+  return {
+    modules: colors.map((color, i) => ({ color, path: parts[i].join('') })),
+    frames: eyes.map(([x, y]) => eyeFramePath(style.eyeFrameShape, x, y, m)).join(''),
+    pupils: eyes.map(([x, y]) => eyePupilPath(style.eyePupilShape, x, y, m)).join(''),
+    symbols: eyes
+      .map(([x, y]) => eyeSymbolPath(style.eyePupilShape, x, y, m) ?? '')
+      .join(''),
+  };
+}
+
+function getPupilColor(style: QRStyleConfig): string {
+  if (style.customPupilColor && style.pupilColor) return style.pupilColor;
+  return style.customEyeColor ? style.eyeColor : style.fgColor;
+}
+
+const LABEL_FONTS = {
+  sans: '"Plus Jakarta Sans", Arial, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: '"JetBrains Mono", Menlo, monospace',
+};
+
+function getLabel(outerFrame: QROuterFrameConfig, layout: QRLayoutMetrics) {
+  const scale = Math.max(0.7, Math.min(1.3, outerFrame.labelScale ?? 1));
+  return {
+    text: (outerFrame.label || '').trim(),
+    fontSize: Math.round(layout.bannerH * 0.44 * scale),
+    font: LABEL_FONTS[outerFrame.labelFont ?? 'sans'],
+    // « Contour » : le texte est posé sur le fond du QR code, il prend la couleur du trait.
+    color: outerFrame.style === 'outline' ? outerFrame.bgColor : outerFrame.textColor,
+  };
+}
+
+/** Étiquette « Bulle » : bandeau arrondi avec une pointe vers le QR code. */
+function bubblePath(layout: QRLayoutMetrics): string {
+  const { bannerX: x, bannerY: y, bannerW: w, bannerH: h } = layout;
+  const r = h * 0.35;
+  const cx = x + w / 2;
+  const tip = h * 0.24;
   return (
-    `M${p(0.06, 0.34)}C${p(0.06, 0.12)} ${p(0.25, 0)} ${p(0.5, 0)}` +
-    `C${p(0.77, 0)} ${p(0.95, 0.13)} ${p(0.95, 0.34)}` +
-    `C${p(0.95, 0.51)} ${p(0.82, 0.58)} ${p(0.68, 0.65)}` +
-    `L${p(0.68, 0.71)}L${p(0.33, 0.71)}L${p(0.33, 0.52)}` +
-    `C${p(0.33, 0.4)} ${p(0.6, 0.4)} ${p(0.6, 0.31)}` +
-    `C${p(0.6, 0.26)} ${p(0.56, 0.23)} ${p(0.5, 0.23)}` +
-    `C${p(0.42, 0.23)} ${p(0.38, 0.27)} ${p(0.38, 0.34)}Z` +
-    `M${p(0.365, 0.87)}a${r},${r} 0 1,0 ${d},0a${r},${r} 0 1,0 -${d},0Z`
+    roundedRect(x, y, w, h, [r, r, r, r]) +
+    `M${cx - tip},${y + 1}L${cx},${y - tip}L${cx + tip},${y + 1}Z`
   );
 }
 
-function drawFinderPatternCanvas(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  m: number,
+function getCornerRadius(
   style: QRStyleConfig,
-  fillStyle: string | CanvasGradient
-) {
-  const outerSize = 7 * m;
-  const innerCutout = 5 * m;
-  const pupilSize = 3 * m;
-  const cx = x + outerSize / 2;
-  const cy = y + outerSize / 2;
-
-  ctx.fillStyle = fillStyle;
-  ctx.beginPath();
-
-  if (style.eyeFrameShape === 'circle') {
-    ctx.arc(cx, cy, 3.5 * m, 0, Math.PI * 2, false);
-    ctx.arc(cx, cy, 2.5 * m, 0, Math.PI * 2, true);
-    ctx.fill();
-  } else {
-    let outerRadii: [number, number, number, number] = [0, 0, 0, 0];
-    let innerRadii: [number, number, number, number] = [0, 0, 0, 0];
-    if (style.eyeFrameShape === 'rounded') {
-      const ro = 1.65 * m;
-      const ri = 1.05 * m;
-      outerRadii = [ro, ro, ro, ro];
-      innerRadii = [ri, ri, ri, ri];
-    } else if (style.eyeFrameShape === 'leaf') {
-      const ro = 2.2 * m;
-      const ri = 1.4 * m;
-      outerRadii = [ro, 0, ro, 0];
-      innerRadii = [ri, 0, ri, 0];
-    }
-
-    drawRoundedRectPath(ctx, x, y, outerSize, outerSize, outerRadii);
-    const ix = x + m;
-    const iy = y + m;
-    const [tl, tr, br, bl] = innerRadii;
-    ctx.moveTo(ix + tl, iy);
-    ctx.lineTo(ix + innerCutout - tr, iy);
-    if (tr > 0) ctx.quadraticCurveTo(ix + innerCutout, iy, ix + innerCutout, iy + tr);
-    ctx.lineTo(ix + innerCutout, iy + innerCutout - br);
-    if (br > 0)
-      ctx.quadraticCurveTo(
-        ix + innerCutout,
-        iy + innerCutout,
-        ix + innerCutout - br,
-        iy + innerCutout
-      );
-    ctx.lineTo(ix + bl, iy + innerCutout);
-    if (bl > 0) ctx.quadraticCurveTo(ix, iy + innerCutout, ix, iy + innerCutout - bl);
-    ctx.lineTo(ix, iy + tl);
-    if (tl > 0) ctx.quadraticCurveTo(ix, iy, ix + tl, iy);
-    ctx.closePath();
-    ctx.fill('evenodd');
-  }
-
-  const px = x + 2 * m;
-  const py = y + 2 * m;
-  if (style.eyePupilShape === 'circle') {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 1.5 * m, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (style.eyePupilShape === 'diamond') {
-    ctx.beginPath();
-    ctx.moveTo(cx, py - 0.1 * m);
-    ctx.lineTo(px + pupilSize + 0.1 * m, cy);
-    ctx.lineTo(cx, py + pupilSize + 0.1 * m);
-    ctx.lineTo(px - 0.1 * m, cy);
-    ctx.closePath();
-    ctx.fill();
-  } else if (style.eyePupilShape === 'rounded' || style.eyePupilShape === 'question') {
-    drawRoundedRectPath(ctx, px, py, pupilSize, pupilSize, [
-      0.75 * m,
-      0.75 * m,
-      0.75 * m,
-      0.75 * m,
-    ]);
-    ctx.fill();
-    if (style.eyePupilShape === 'question') {
-      ctx.fillStyle = getEyeQuestionColor(style);
-      ctx.fill(new Path2D(questionMarkPath(cx - 1.3 * m, cy - 1.3 * m, 2.6 * m)));
-    }
-  } else {
-    ctx.fillRect(px, py, pupilSize, pupilSize);
-  }
+  frameStyle: QROuterFrameConfig['style'],
+  layout: QRLayoutMetrics
+): number {
+  if (frameStyle === 'card' || frameStyle === 'outline') return 0; // ont déjà leurs arrondis
+  return (Math.max(0, Math.min(12, style.cornerRadius ?? 0)) / 100) * layout.qrSize;
 }
 
 export function renderQRToCanvas(
@@ -429,8 +462,19 @@ export function renderQRToCanvas(
 
   const frameStyle = outerFrame?.style ?? 'none';
 
-  // Outer frame background if 'card'
-  if (frameStyle === 'card' && outerFrame) {
+  const isCard = frameStyle === 'card' || frameStyle === 'outline';
+  const cornerRadius = options?.forceOpaqueBgForScan
+    ? 0
+    : getCornerRadius(style, frameStyle, layout);
+  ctx.save();
+  if (cornerRadius > 0) {
+    const r = cornerRadius;
+    const h = frameStyle === 'bubble' ? layout.qrSize : layout.canvasHeight;
+    ctx.clip(new Path2D(roundedRect(0, 0, layout.canvasWidth, h, [r, r, r, r])));
+  }
+
+  // Outer frame background if 'card' or 'outline'
+  if (isCard && outerFrame) {
     const r = layout.canvasWidth * 0.055;
     ctx.fillStyle = outerFrame.bgColor;
     drawRoundedRectPath(ctx, 0, 0, layout.canvasWidth, layout.canvasHeight, [
@@ -440,11 +484,21 @@ export function renderQRToCanvas(
       r,
     ]);
     ctx.fill();
+    if (frameStyle === 'outline') {
+      const b = layout.canvasWidth * 0.018;
+      const ri = r - b;
+      ctx.fillStyle = style.bgColor;
+      ctx.fill(
+        new Path2D(
+          roundedRect(b, b, layout.canvasWidth - 2 * b, layout.canvasHeight - 2 * b, [ri, ri, ri, ri])
+        )
+      );
+    }
   }
 
   // QR area background
   ctx.save();
-  if (frameStyle === 'card') {
+  if (isCard) {
     const qrR = layout.qrSize * 0.04;
     drawRoundedRectPath(ctx, layout.qrX, layout.qrY, layout.qrSize, layout.qrSize, [
       qrR,
@@ -500,22 +554,28 @@ export function renderQRToCanvas(
       );
     }
 
-    const caption = (outerFrame.label || '').trim();
-    if (caption) {
-      const fontSize = Math.round(layout.bannerH * 0.44);
-      ctx.fillStyle = outerFrame.textColor;
-      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
+    if (frameStyle === 'bubble') {
+      ctx.restore(); // la bulle est hors du carré du QR code
+      ctx.save();
+      ctx.fillStyle = outerFrame.bgColor;
+      ctx.fill(new Path2D(bubblePath(layout)));
+    }
+
+    const label = getLabel(outerFrame, layout);
+    if (label.text) {
+      ctx.fillStyle = label.color;
+      ctx.font = `700 ${label.fontSize}px ${label.font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const maxTextWidth = layout.bannerW * 0.88;
       ctx.fillText(
-        caption,
+        label.text,
         layout.bannerX + layout.bannerW / 2,
-        layout.bannerY + layout.bannerH / 2 + fontSize * 0.03,
-        maxTextWidth
+        layout.bannerY + layout.bannerH / 2 + label.fontSize * 0.03,
+        layout.bannerW * 0.88
       );
     }
   }
+  ctx.restore();
 
   const totalModules = matrix.size + style.quietZone * 2;
   const m = layout.qrSize / totalModules;
@@ -525,23 +585,9 @@ export function renderQRToCanvas(
 
   // Foreground fill
   let fgFill: string | CanvasGradient = style.fgColor;
-  if (style.gradientType === 'linear-diagonal') {
-    const g = ctx.createLinearGradient(
-      layout.qrX,
-      layout.qrY,
-      layout.qrX + layout.qrSize,
-      layout.qrY + layout.qrSize
-    );
-    g.addColorStop(0, style.fgColor);
-    g.addColorStop(1, style.fgColorSecondary);
-    fgFill = g;
-  } else if (style.gradientType === 'linear-vertical') {
-    const g = ctx.createLinearGradient(
-      layout.qrX,
-      layout.qrY,
-      layout.qrX,
-      layout.qrY + layout.qrSize
-    );
+  if (style.gradientType === 'linear-diagonal' || style.gradientType === 'linear-vertical') {
+    const l = gradientLine(style, layout.qrX, layout.qrY, layout.qrSize);
+    const g = ctx.createLinearGradient(l.x1, l.y1, l.x2, l.y2);
     g.addColorStop(0, style.fgColor);
     g.addColorStop(1, style.fgColorSecondary);
     fgFill = g;
@@ -566,11 +612,6 @@ export function renderQRToCanvas(
     metrics: getLogoMetrics(logo, matrixPx, offsetX, offsetY),
   }));
 
-  const isDark = (r: number, c: number) => {
-    if (r < 0 || c < 0 || r >= matrix.size || c >= matrix.size) return false;
-    return matrix.data[r * matrix.size + c] === 1;
-  };
-
   const isExcavated = (r: number, c: number) => {
     if (logoMetricsList.length === 0) return false;
     const cx = offsetX + (c + 0.5) * m;
@@ -581,86 +622,18 @@ export function renderQRToCanvas(
     );
   };
 
-  // Draw 3 Finder patterns
-  drawFinderPatternCanvas(ctx, offsetX, offsetY, m, style, eyeFill);
-  drawFinderPatternCanvas(
-    ctx,
-    offsetX + (matrix.size - 7) * m,
-    offsetY,
-    m,
-    style,
-    eyeFill
-  );
-  drawFinderPatternCanvas(
-    ctx,
-    offsetX,
-    offsetY + (matrix.size - 7) * m,
-    m,
-    style,
-    eyeFill
-  );
-
-  // Draw data modules
-  ctx.fillStyle = fgFill;
-  for (let r = 0; r < matrix.size; r++) {
-    for (let c = 0; c < matrix.size; c++) {
-      if (isFinderModule(r, c, matrix.size)) continue;
-      if (!isDark(r, c)) continue;
-      if (isExcavated(r, c)) continue;
-
-      const x = offsetX + c * m;
-      const y = offsetY + r * m;
-
-      if (style.moduleShape === 'square' || isAlignmentModule(r, c, matrix.size)) {
-        ctx.fillRect(x - 0.15, y - 0.15, m + 0.3, m + 0.3);
-      } else if (style.moduleShape === 'rounded') {
-        const pad = m * 0.06;
-        const s = m - pad * 2;
-        const rad = s * 0.32;
-        drawRoundedRectPath(ctx, x + pad, y + pad, s, s, [rad, rad, rad, rad]);
-        ctx.fill();
-      } else if (style.moduleShape === 'dots') {
-        ctx.beginPath();
-        ctx.arc(x + m / 2, y + m / 2, m * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (style.moduleShape === 'diamond') {
-        const cx = x + m / 2;
-        const cy = y + m / 2;
-        const d = m * 0.46;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - d);
-        ctx.lineTo(cx + d, cy);
-        ctx.lineTo(cx, cy + d);
-        ctx.lineTo(cx - d, cy);
-        ctx.closePath();
-        ctx.fill();
-      } else if (style.moduleShape === 'question') {
-        ctx.fill(new Path2D(questionMarkPath(x, y, m)));
-      } else if (style.moduleShape === 'bars') {
-        const leftDark =
-          !isFinderModule(r, c - 1, matrix.size) &&
-          isDark(r, c - 1) &&
-          !isExcavated(r, c - 1);
-        const rightDark =
-          !isFinderModule(r, c + 1, matrix.size) &&
-          isDark(r, c + 1) &&
-          !isExcavated(r, c + 1);
-        const padY = m * 0.11;
-        const barH = m - padY * 2;
-        const rad = barH * 0.48;
-        const bx = leftDark ? x - 0.2 : x + m * 0.05;
-        const bw =
-          (rightDark ? m + 0.2 : m * 0.95) +
-          (leftDark ? m * 0.05 + 0.2 : 0) -
-          (leftDark ? 0.2 : 0);
-        const tl = leftDark ? 0 : rad;
-        const bl = leftDark ? 0 : rad;
-        const tr = rightDark ? 0 : rad;
-        const br = rightDark ? 0 : rad;
-        drawRoundedRectPath(ctx, bx, y + padY, bw, barH, [tl, tr, br, bl]);
-        ctx.fill();
-      }
-    }
+  const paths = buildQRPaths(matrix, style, offsetX, offsetY, m, isExcavated);
+  ctx.fillStyle = eyeFill;
+  ctx.fill(new Path2D(paths.frames), 'evenodd');
+  ctx.fillStyle = style.customPupilColor && style.pupilColor ? style.pupilColor : eyeFill;
+  ctx.fill(new Path2D(paths.pupils));
+  if (paths.symbols) {
+    ctx.fillStyle = getEyeQuestionColor(style);
+    ctx.fill(new Path2D(paths.symbols));
+  }
+  for (const { color, path } of paths.modules) {
+    ctx.fillStyle = color ?? fgFill;
+    ctx.fill(new Path2D(path));
   }
 
   // Draw Multi-Layer Logo Incrustations in layer order
@@ -752,7 +725,15 @@ export async function verifyQRScannability(
     matrix.size
   );
   const effectiveBg = config.style.transparentBg ? '#FFFFFF' : config.style.bgColor;
-  const contrastRatio = computeContrastRatio(config.style.fgColor, effectiveBg);
+  const { style } = config;
+  const usedColors = [
+    ...moduleColors(style),
+    ...(style.customEyeColor ? [style.eyeColor] : []),
+    ...(style.customPupilColor && style.pupilColor ? [style.pupilColor] : []),
+  ];
+  const contrastRatio = Math.min(
+    ...usedColors.map((color) => computeContrastRatio(color, effectiveBg))
+  );
 
   let warning: string | null = null;
   if (!decodedText) {
@@ -791,88 +772,39 @@ export async function verifyQRScannability(
   };
 }
 
-function roundedRectSvgPath(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  [tl, tr, br, bl]: [number, number, number, number]
-): string {
-  return [
-    `M${(x + tl).toFixed(2)},${y.toFixed(2)}`,
-    `L${(x + w - tr).toFixed(2)},${y.toFixed(2)}`,
-    tr > 0
-      ? `Q${(x + w).toFixed(2)},${y.toFixed(2)} ${(x + w).toFixed(2)},${(y + tr).toFixed(2)}`
-      : '',
-    `L${(x + w).toFixed(2)},${(y + h - br).toFixed(2)}`,
-    br > 0
-      ? `Q${(x + w).toFixed(2)},${(y + h).toFixed(2)} ${(x + w - br).toFixed(2)},${(y + h).toFixed(2)}`
-      : '',
-    `L${(x + bl).toFixed(2)},${(y + h).toFixed(2)}`,
-    bl > 0
-      ? `Q${x.toFixed(2)},${(y + h).toFixed(2)} ${x.toFixed(2)},${(y + h - bl).toFixed(2)}`
-      : '',
-    `L${x.toFixed(2)},${(y + tl).toFixed(2)}`,
-    tl > 0
-      ? `Q${x.toFixed(2)},${y.toFixed(2)} ${(x + tl).toFixed(2)},${y.toFixed(2)}`
-      : '',
-    'Z',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
-function finderSvgElements(
-  x: number,
-  y: number,
-  m: number,
-  style: QRStyleConfig,
-  fillRef: string
-): string {
-  const outerSize = 7 * m;
-  const innerCutout = 5 * m;
-  const pupilSize = 3 * m;
-  const cx = x + outerSize / 2;
-  const cy = y + outerSize / 2;
-
-  let framePath = '';
-  if (style.eyeFrameShape === 'circle') {
-    const rO = 3.5 * m;
-    const rI = 2.5 * m;
-    framePath = `<path fill="${fillRef}" fill-rule="evenodd" d="M${cx - rO},${cy} a${rO},${rO} 0 1,0 ${rO * 2},0 a${rO},${rO} 0 1,0 -${rO * 2},0 Z M${cx - rI},${cy} a${rI},${rI} 0 1,0 ${rI * 2},0 a${rI},${rI} 0 1,0 -${rI * 2},0 Z" />`;
-  } else {
-    let outerR: [number, number, number, number] = [0, 0, 0, 0];
-    let innerR: [number, number, number, number] = [0, 0, 0, 0];
-    if (style.eyeFrameShape === 'rounded') {
-      outerR = [1.65 * m, 1.65 * m, 1.65 * m, 1.65 * m];
-      innerR = [1.05 * m, 1.05 * m, 1.05 * m, 1.05 * m];
-    } else if (style.eyeFrameShape === 'leaf') {
-      outerR = [2.2 * m, 0, 2.2 * m, 0];
-      innerR = [1.4 * m, 0, 1.4 * m, 0];
-    }
-    const outerD = roundedRectSvgPath(x, y, outerSize, outerSize, outerR);
-    const innerD = roundedRectSvgPath(x + m, y + m, innerCutout, innerCutout, innerR);
-    framePath = `<path fill="${fillRef}" fill-rule="evenodd" d="${outerD} ${innerD}" />`;
-  }
-
-  const px = x + 2 * m;
-  const py = y + 2 * m;
-  let pupilEl = '';
-  if (style.eyePupilShape === 'circle') {
-    pupilEl = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(1.5 * m).toFixed(2)}" fill="${fillRef}" />`;
-  } else if (style.eyePupilShape === 'diamond') {
-    pupilEl = `<polygon fill="${fillRef}" points="${cx.toFixed(2)},${(py - 0.1 * m).toFixed(2)} ${(px + pupilSize + 0.1 * m).toFixed(2)},${cy.toFixed(2)} ${cx.toFixed(2)},${(py + pupilSize + 0.1 * m).toFixed(2)} ${(px - 0.1 * m).toFixed(2)},${cy.toFixed(2)}" />`;
-  } else if (style.eyePupilShape === 'rounded' || style.eyePupilShape === 'question') {
-    const r = 0.75 * m;
-    pupilEl = `<path fill="${fillRef}" d="${roundedRectSvgPath(px, py, pupilSize, pupilSize, [r, r, r, r])}" />`;
-    if (style.eyePupilShape === 'question') {
-      pupilEl += `<path fill="${getEyeQuestionColor(style)}" d="${questionMarkPath(cx - 1.3 * m, cy - 1.3 * m, 2.6 * m)}" />`;
-    }
-  } else {
-    pupilEl = `<rect x="${px.toFixed(2)}" y="${py.toFixed(2)}" width="${pupilSize.toFixed(2)}" height="${pupilSize.toFixed(2)}" fill="${fillRef}" />`;
-  }
-
-  return `${framePath}\n  ${pupilEl}`;
+/** Réglages sûrs d'un coup : correction et marge larges, points pleins, logos réduits et centrés. */
+export function makeReadable(config: QRProjectConfig, contrastRatio: number): QRProjectConfig {
+  const { style, bgImage } = config;
+  const { touchesFinder, coveragePct } = checkLogosCoverage(
+    config.logos,
+    createQRMatrix(buildQRPayload(config.content), 'H').size
+  );
+  return {
+    ...config,
+    style: {
+      ...style,
+      errorCorrection: 'H',
+      quietZone: Math.max(3, style.quietZone),
+      moduleScale: 1,
+      ...(contrastRatio < 4.5
+        ? {
+            fgColor: '#0F172A',
+            bgColor: '#FFFFFF',
+            gradientType: 'solid' as const,
+            customEyeColor: false,
+            customPupilColor: false,
+          }
+        : {}),
+    },
+    logos: config.logos.map((logo) => ({
+      ...logo,
+      size: Math.min(22, logo.size),
+      ...(touchesFinder || coveragePct > 10 ? { x: 50, y: 50 } : {}),
+    })),
+    bgImage: bgImage?.enabled
+      ? { ...bgImage, washOpacity: Math.max(70, bgImage.washOpacity) }
+      : bgImage,
+  };
 }
 
 function escapeXml(text: string): string {
@@ -898,14 +830,12 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
   let defs = '';
   let fgRef = style.fgColor;
 
-  if (style.gradientType === 'linear-diagonal') {
-    defs += `<linearGradient id="qrFgGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${style.fgColor}"/><stop offset="100%" stop-color="${style.fgColorSecondary}"/></linearGradient>`;
-    fgRef = 'url(#qrFgGrad)';
-  } else if (style.gradientType === 'linear-vertical') {
-    defs += `<linearGradient id="qrFgGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${style.fgColor}"/><stop offset="100%" stop-color="${style.fgColorSecondary}"/></linearGradient>`;
+  if (style.gradientType === 'linear-diagonal' || style.gradientType === 'linear-vertical') {
+    const l = gradientLine(style, layout.qrX, layout.qrY, layout.qrSize);
+    defs += `<linearGradient id="qrFgGrad" gradientUnits="userSpaceOnUse" x1="${l.x1.toFixed(2)}" y1="${l.y1.toFixed(2)}" x2="${l.x2.toFixed(2)}" y2="${l.y2.toFixed(2)}"><stop offset="0%" stop-color="${style.fgColor}"/><stop offset="100%" stop-color="${style.fgColorSecondary}"/></linearGradient>`;
     fgRef = 'url(#qrFgGrad)';
   } else if (style.gradientType === 'radial') {
-    defs += `<radialGradient id="qrFgGrad" cx="50%" cy="50%" r="60%"><stop offset="0%" stop-color="${style.fgColor}"/><stop offset="100%" stop-color="${style.fgColorSecondary}"/></radialGradient>`;
+    defs += `<radialGradient id="qrFgGrad" gradientUnits="userSpaceOnUse" cx="${layout.qrX + layout.qrSize / 2}" cy="${layout.qrY + layout.qrSize / 2}" r="${(matrixPx * 0.65).toFixed(2)}"><stop offset="12%" stop-color="${style.fgColor}"/><stop offset="100%" stop-color="${style.fgColorSecondary}"/></radialGradient>`;
     fgRef = 'url(#qrFgGrad)';
   }
 
@@ -915,11 +845,6 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
     logo,
     metrics: getLogoMetrics(logo, matrixPx, offsetX, offsetY),
   }));
-
-  const isDark = (r: number, c: number) => {
-    if (r < 0 || c < 0 || r >= matrix.size || c >= matrix.size) return false;
-    return matrix.data[r * matrix.size + c] === 1;
-  };
 
   const isExcavated = (r: number, c: number) => {
     if (logoMetricsList.length === 0) return false;
@@ -931,64 +856,8 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
     );
   };
 
-  const pathParts: string[] = [];
-
-  for (let r = 0; r < matrix.size; r++) {
-    for (let c = 0; c < matrix.size; c++) {
-      if (isFinderModule(r, c, matrix.size)) continue;
-      if (!isDark(r, c)) continue;
-      if (isExcavated(r, c)) continue;
-
-      const x = offsetX + c * m;
-      const y = offsetY + r * m;
-
-      if (style.moduleShape === 'square' || isAlignmentModule(r, c, matrix.size)) {
-        pathParts.push(
-          `M${x.toFixed(2)},${y.toFixed(2)}h${(m + 0.2).toFixed(2)}v${(m + 0.2).toFixed(2)}h-${(m + 0.2).toFixed(2)}Z`
-        );
-      } else if (style.moduleShape === 'rounded') {
-        const pad = m * 0.06;
-        const s = m - pad * 2;
-        const rad = s * 0.32;
-        pathParts.push(roundedRectSvgPath(x + pad, y + pad, s, s, [rad, rad, rad, rad]));
-      } else if (style.moduleShape === 'dots') {
-        const cx = x + m / 2;
-        const cy = y + m / 2;
-        const rad = m * 0.42;
-        pathParts.push(
-          `M${(cx - rad).toFixed(2)},${cy.toFixed(2)}a${rad.toFixed(2)},${rad.toFixed(2)} 0 1,0 ${(rad * 2).toFixed(2)},0a${rad.toFixed(2)},${rad.toFixed(2)} 0 1,0 -${(rad * 2).toFixed(2)},0Z`
-        );
-      } else if (style.moduleShape === 'diamond') {
-        const cx = x + m / 2;
-        const cy = y + m / 2;
-        const d = m * 0.46;
-        pathParts.push(
-          `M${cx.toFixed(2)},${(cy - d).toFixed(2)}L${(cx + d).toFixed(2)},${cy.toFixed(2)}L${cx.toFixed(2)},${(cy + d).toFixed(2)}L${(cx - d).toFixed(2)},${cy.toFixed(2)}Z`
-        );
-      } else if (style.moduleShape === 'question') {
-        pathParts.push(questionMarkPath(x, y, m));
-      } else if (style.moduleShape === 'bars') {
-        const leftDark =
-          !isFinderModule(r, c - 1, matrix.size) &&
-          isDark(r, c - 1) &&
-          !isExcavated(r, c - 1);
-        const rightDark =
-          !isFinderModule(r, c + 1, matrix.size) &&
-          isDark(r, c + 1) &&
-          !isExcavated(r, c + 1);
-        const padY = m * 0.11;
-        const barH = m - padY * 2;
-        const rad = barH * 0.48;
-        const bx = leftDark ? x - 0.15 : x + m * 0.05;
-        const bw = (rightDark ? m + 0.15 : m * 0.95) + (leftDark ? m * 0.05 : 0);
-        const tl = leftDark ? 0 : rad;
-        const bl = leftDark ? 0 : rad;
-        const tr = rightDark ? 0 : rad;
-        const br = rightDark ? 0 : rad;
-        pathParts.push(roundedRectSvgPath(bx, y + padY, bw, barH, [tl, tr, br, bl]));
-      }
-    }
-  }
+  const paths = buildQRPaths(matrix, style, offsetX, offsetY, m, isExcavated);
+  const pupilRef = style.customPupilColor && style.pupilColor ? style.pupilColor : eyeRef;
 
   let logosSvg = '';
   logoMetricsList.forEach(({ logo, metrics }, index) => {
@@ -1029,13 +898,18 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
 
   let frameSvg = '';
   const frameStyle = outerFrame?.style ?? 'none';
-  if (frameStyle === 'card' && outerFrame) {
-    const r = (layout.canvasWidth * 0.055).toFixed(2);
-    frameSvg += `<rect width="${layout.canvasWidth}" height="${layout.canvasHeight}" rx="${r}" fill="${outerFrame.bgColor}" />`;
+  const isCard = frameStyle === 'card' || frameStyle === 'outline';
+  if (isCard && outerFrame) {
+    const r = layout.canvasWidth * 0.055;
+    frameSvg += `<rect width="${layout.canvasWidth}" height="${layout.canvasHeight}" rx="${r.toFixed(2)}" fill="${outerFrame.bgColor}" />`;
+    if (frameStyle === 'outline') {
+      const b = layout.canvasWidth * 0.018;
+      frameSvg += `<rect x="${b}" y="${b}" width="${layout.canvasWidth - 2 * b}" height="${layout.canvasHeight - 2 * b}" rx="${(r - b).toFixed(2)}" fill="${style.bgColor}" />`;
+    }
   }
 
   if (!style.transparentBg) {
-    if (frameStyle === 'card') {
+    if (isCard) {
       const qrR = (layout.qrSize * 0.04).toFixed(2);
       frameSvg += `<rect x="${layout.qrX}" y="${layout.qrY}" width="${layout.qrSize}" height="${layout.qrSize}" rx="${qrR}" fill="${style.bgColor}" />`;
     } else {
@@ -1046,7 +920,7 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
   let bgImageSvg = '';
   if (bgImage?.enabled && bgImage.dataUrl) {
     const bgClipId = 'qrBgClip';
-    const qrR = frameStyle === 'card' ? (layout.qrSize * 0.04).toFixed(2) : '0';
+    const qrR = isCard ? (layout.qrSize * 0.04).toFixed(2) : '0';
     defs += `<clipPath id="${bgClipId}"><rect x="${layout.qrX}" y="${layout.qrY}" width="${layout.qrSize}" height="${layout.qrSize}" rx="${qrR}" /></clipPath>`;
     const bgOp = (Math.max(10, Math.min(100, bgImage.opacity)) / 100).toFixed(2);
     const washOp = (Math.max(0, Math.min(90, bgImage.washOpacity)) / 100).toFixed(2);
@@ -1058,27 +932,37 @@ export function generateQRSVG(config: QRProjectConfig, baseWidth = 1000): string
   }
 
   let bannerSvg = '';
+  let labelSvg = '';
   if (frameStyle !== 'none' && outerFrame) {
     if (frameStyle === 'bottom-tag' || frameStyle === 'top-tag') {
       bannerSvg += `<rect x="${layout.bannerX}" y="${layout.bannerY}" width="${layout.bannerW}" height="${layout.bannerH}" fill="${outerFrame.bgColor}" />`;
     }
-    const caption = (outerFrame.label || '').trim();
-    if (caption) {
-      const fontSize = Math.round(layout.bannerH * 0.44);
+    const label = getLabel(outerFrame, layout);
+    if (label.text) {
       const tx = layout.bannerX + layout.bannerW / 2;
       const ty = layout.bannerY + layout.bannerH / 2;
-      bannerSvg += `<text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-weight="700" font-size="${fontSize}" fill="${outerFrame.textColor}">${escapeXml(caption)}</text>`;
+      labelSvg = `<text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" text-anchor="middle" dominant-baseline="central" font-family="${label.font.replace(/"/g, "'")}" font-weight="700" font-size="${label.fontSize}" fill="${label.color}">${escapeXml(label.text)}</text>`;
     }
+    if (frameStyle === 'bubble') {
+      labelSvg = `<path fill="${outerFrame.bgColor}" d="${bubblePath(layout)}" />${labelSvg}`;
+    }
+  }
+
+  let backgroundSvg = `${frameSvg}${bgImageSvg}${bannerSvg}`;
+  const cornerRadius = getCornerRadius(style, frameStyle, layout);
+  if (cornerRadius > 0) {
+    const h = frameStyle === 'bubble' ? layout.qrSize : layout.canvasHeight;
+    defs += `<clipPath id="qrCorners"><rect width="${layout.canvasWidth}" height="${h}" rx="${cornerRadius.toFixed(2)}" /></clipPath>`;
+    backgroundSvg = `<g clip-path="url(#qrCorners)">${backgroundSvg}</g>`;
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.canvasWidth} ${layout.canvasHeight}" width="${layout.canvasWidth}" height="${layout.canvasHeight}">
   ${defs ? `<defs>${defs}</defs>` : ''}
-  ${frameSvg}
-  ${bgImageSvg}
-  ${bannerSvg}
-  ${finderSvgElements(offsetX, offsetY, m, style, eyeRef)}
-  ${finderSvgElements(offsetX + (matrix.size - 7) * m, offsetY, m, style, eyeRef)}
-  ${finderSvgElements(offsetX, offsetY + (matrix.size - 7) * m, m, style, eyeRef)}
-  <path fill="${fgRef}" d="${pathParts.join('')}" />${logosSvg}
+  ${backgroundSvg}
+  ${labelSvg}
+  <path fill="${eyeRef}" fill-rule="evenodd" d="${paths.frames}" />
+  <path fill="${pupilRef}" d="${paths.pupils}" />
+  ${paths.symbols ? `<path fill="${getEyeQuestionColor(style)}" d="${paths.symbols}" />` : ''}
+  ${paths.modules.map(({ color, path }) => `<path fill="${color ?? fgRef}" d="${path}" />`).join('\n  ')}${logosSvg}
 </svg>`;
 }

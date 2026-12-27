@@ -32,6 +32,13 @@
   - `getEyeQuestionColor` limite l'écart de gris avec la pupille à 17 % de l'écart pupille / fond : au-delà, jsQR et ZXing ne reconnaissent plus le coin. À 20 %, ZXing perdait 1 QR sur 8.
   - Écartés, illisibles : « ? » contrasté, pupille en forme de « ? », cadre en « ? ».
 - 27/12/2026 (v0.5.1) : `src/utils/qrDecoder.ts`, jsQR puis ZXing si échec. `zxing-wasm` figé en 3.1.9 ; le `.wasm` est servi par Vite (`?url`) au lieu du CDN par défaut. `verifyQRScannability` devient asynchrone, l'aperçu ignore un résultat périmé. `bun.lock` n'est pas mis à jour (l'image Docker installe avec npm, sans lui).
+- 27/12/2026 (v0.6.0) : éditeur au téléphone et personnalisation.
+  - `src/utils/qrShapes.ts` : un seul tracé par forme, pour le canvas, le SVG et les vignettes des boutons. Palettes et « Surprends-moi » dans `src/data/palettes.ts`.
+  - Nouveaux réglages facultatifs dans `QRStyleConfig` : les anciens QR s'ouvrent sans changement.
+  - Taille réglable refusée pour Barres, Colonnes, Fluide (points collés) et « ? » (2 lectures sur 3 à 85 %).
+  - Section `export` : seulement au téléphone ; sur grand écran elle équivaut à `style`.
+  - contact.js pose son bouton directement dans `<body>` : il est caché par `body[data-editor]` sous 1024 px.
+  - `.gitignore` : `data/` devient `/data/`, sinon `src/data/` était ignoré.
 
 ## Routes
 | Route | Accès | Rôle |
@@ -43,10 +50,10 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
+- v0.6.0 : à déployer (avec v0.5.1), puis à essayer sur un vrai téléphone (éditeur, partage, scan).
 - v0.5.0 (en ligne le 27/12/2026) : scanner un QR de chaque forme avec un téléphone.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).
 - Pas de bouton pour supprimer tout son compte d'un coup : les QR s'effacent un par un dans l'Historique.
-- v0.2.1 : en ligne depuis le 20/12 ; vérifier que le bouton flottant « Me contacter » ne gêne pas le studio au téléphone.
 - v0.2.0 : en ligne depuis le 20/12 vers 20 h 28 (déployée par le propriétaire). À voir : une entrée « TV Boucherie · … » dans l'Historique après un vrai QR.
 - Rapatrier depuis le PC les commits faits sur le VPS (pas de clé d'écriture ici).
 - v0.1.0 en ligne depuis le 20/12 (clé en place, 403 sans clé vu depuis Internet). Attention : après un changement de `.env`, c'est « Déployer » qui reconstruit l'image ; « appliquer » recrée seulement le conteneur.

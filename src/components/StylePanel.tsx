@@ -1,14 +1,28 @@
+import { ReactNode } from 'react';
+import { ChevronDown, Shuffle } from 'lucide-react';
 import {
   ErrorCorrectionLevel,
   EyeFrameShape,
   EyePupilShape,
   GradientType,
+  LabelFont,
   ModuleShape,
   OuterFrameStyle,
   QROuterFrameConfig,
   QRStyleConfig,
 } from '../types/qr';
+import { applyPalette, COLOR_PALETTES, surpriseStyle } from '../data/palettes';
 import { DEFAULT_EYE_QUESTION_COLOR } from '../utils/qrRenderer';
+import {
+  eyeFramePath,
+  eyePupilPath,
+  eyeSymbolPath,
+  FIXED_SIZE_SHAPES,
+  gradientAngle,
+  modulePath,
+} from '../utils/qrShapes';
+import { ColorField } from './ColorField';
+import { ShapePicker } from './ShapePicker';
 
 interface StylePanelProps {
   style: QRStyleConfig;
@@ -18,63 +32,225 @@ interface StylePanelProps {
   onOuterFrameChange: (next: QROuterFrameConfig) => void;
 }
 
-const COLOR_PALETTES: {
-  name: string;
-  fg: string;
-  fg2: string;
-  bg: string;
-  eye: string;
-  gradient: GradientType;
-}[] = [
-  {
-    name: 'Encre',
-    fg: '#0F172A',
-    fg2: '#0F172A',
-    bg: '#FFFFFF',
-    eye: '#0F172A',
-    gradient: 'solid',
-  },
-  {
-    name: 'Cobalt',
-    fg: '#1E3A8A',
-    fg2: '#2563EB',
-    bg: '#FFFFFF',
-    eye: '#1D4ED8',
-    gradient: 'linear-diagonal',
-  },
-  {
-    name: 'Émeraude',
-    fg: '#064E3B',
-    fg2: '#0F766E',
-    bg: '#FFFFFF',
-    eye: '#047857',
-    gradient: 'linear-diagonal',
-  },
-  {
-    name: 'Prune',
-    fg: '#4C1D95',
-    fg2: '#7C3AED',
-    bg: '#FFFFFF',
-    eye: '#5B21B6',
-    gradient: 'linear-diagonal',
-  },
-  {
-    name: 'Espresso',
-    fg: '#1C1917',
-    fg2: '#44403C',
-    bg: '#FAF8F5',
-    eye: '#B45309',
-    gradient: 'solid',
-  },
-  {
-    name: 'Nocturne',
-    fg: '#F8FAFC',
-    fg2: '#CBD5E1',
-    bg: '#0F172A',
-    eye: '#F59E0B',
-    gradient: 'linear-vertical',
-  },
+// Petit motif de 3 × 3 modules pour montrer chaque forme, voisines comprises.
+const SAMPLE = [
+  [1, 1, 0],
+  [0, 1, 1],
+  [1, 0, 1],
 ];
+
+function samplePath(shape: ModuleShape): string {
+  const on = (r: number, c: number) => SAMPLE[r]?.[c] === 1;
+  return SAMPLE.flatMap((row, r) =>
+    row.map((cell, c) =>
+      cell
+        ? modulePath(shape, c * 10, r * 10, 10, {
+            top: on(r - 1, c),
+            right: on(r, c + 1),
+            bottom: on(r + 1, c),
+            left: on(r, c - 1),
+          })
+        : ''
+    )
+  ).join('');
+}
+
+const MODULE_SHAPES = (
+  [
+    ['square', 'Carré'],
+    ['rounded', 'Arrondi'],
+    ['fluid', 'Fluide'],
+    ['dots', 'Points'],
+    ['leaf', 'Feuille'],
+    ['hexagon', 'Hexagone'],
+    ['diamond', 'Losange'],
+    ['cross', 'Croix'],
+    ['star', 'Étoile'],
+    ['heart', 'Cœur'],
+    ['question', '? ? ?'],
+    ['bars', 'Barres'],
+    ['bars-v', 'Colonnes'],
+  ] as [ModuleShape, string][]
+).map(([id, label]) => ({ id, label, path: samplePath(id) }));
+
+const EYE_FRAMES = (
+  [
+    ['square', 'Carré'],
+    ['rounded', 'Arrondi'],
+    ['soft', 'Doux'],
+    ['circle', 'Cercle'],
+    ['leaf', 'Feuille'],
+    ['bubble', 'Bulle'],
+    ['octagon', 'Octogone'],
+  ] as [EyeFrameShape, string][]
+).map(([id, label]) => ({ id, label, path: eyeFramePath(id, 0, 0, 10) }));
+
+const EYE_PUPILS = (
+  [
+    ['square', 'Carré'],
+    ['rounded', 'Arrondi'],
+    ['circle', 'Cercle'],
+    ['diamond', 'Losange'],
+    ['leaf', 'Feuille'],
+    ['octagon', 'Octogone'],
+    ['question', '?'],
+    ['heart', 'Cœur'],
+    ['star', 'Étoile'],
+  ] as [EyePupilShape, string][]
+).map(([id, label]) => ({
+  id,
+  label,
+  path: eyePupilPath(id, 0, 0, 10),
+  symbol: eyeSymbolPath(id, 0, 0, 10),
+}));
+
+const COLOR_MODES: { id: GradientType; label: string }[] = [
+  { id: 'solid', label: 'Uni' },
+  { id: 'linear-diagonal', label: 'Dégradé' },
+  { id: 'radial', label: 'Radial' },
+  { id: 'mix', label: 'Mélange' },
+];
+
+const FRAME_STYLES: { id: OuterFrameStyle; label: string }[] = [
+  { id: 'none', label: 'Aucun' },
+  { id: 'bottom-tag', label: 'Bandeau bas' },
+  { id: 'top-tag', label: 'Bandeau haut' },
+  { id: 'card', label: 'Carte' },
+  { id: 'outline', label: 'Contour' },
+  { id: 'bubble', label: 'Bulle' },
+];
+
+const LABEL_IDEAS = ['SCANNEZ-MOI', 'Voir le menu', 'Suivez-nous', 'Wi-Fi gratuit', 'Laissez un avis'];
+
+const LABEL_FONTS: { id: LabelFont; label: string; cls: string }[] = [
+  { id: 'sans', label: 'Moderne', cls: 'font-display' },
+  { id: 'serif', label: 'Classique', cls: 'font-[Georgia,serif]' },
+  { id: 'mono', label: 'Machine', cls: 'font-mono' },
+];
+
+const ERROR_LEVELS: { id: ErrorCorrectionLevel; label: string; pct: string }[] = [
+  { id: 'L', label: 'Bas', pct: '7 %' },
+  { id: 'M', label: 'Moyen', pct: '15 %' },
+  { id: 'Q', label: 'Élevé', pct: '25 %' },
+  { id: 'H', label: 'Max', pct: '30 %' },
+];
+
+function Section({
+  title,
+  open,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details open={open} className="group/section border-t border-slate-200/80">
+      <summary className="flex items-center justify-between py-3.5 cursor-pointer list-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 [&::-webkit-details-marker]:hidden">
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        <ChevronDown
+          aria-hidden="true"
+          className="w-4 h-4 text-slate-500 transition-transform group-open/section:rotate-180"
+        />
+      </summary>
+      <div className="pb-5 space-y-4">{children}</div>
+    </details>
+  );
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  columns = 'grid-cols-4',
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string; cls?: string }[];
+  onChange: (id: T) => void;
+  columns?: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className={`grid ${columns} gap-1 p-1 bg-slate-100 rounded-lg`}>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={option.id === value}
+          onClick={() => onChange(option.id)}
+          className={`py-1.5 px-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${option.cls ?? ''} ${
+            option.id === value
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Slider({
+  label,
+  display,
+  ...input
+}: {
+  label: string;
+  display: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onValue: (value: number) => void;
+}) {
+  const { onValue, ...rest } = input;
+  return (
+    <label className="block">
+      <span className="flex items-center justify-between text-xs mb-1.5">
+        <span className="font-medium text-slate-600">{label}</span>
+        <span className="tabular-nums text-slate-800">{display}</span>
+      </span>
+      <input
+        type="range"
+        {...rest}
+        onChange={(e) => onValue(Number(e.target.value))}
+        className="w-full studio-slider"
+      />
+    </label>
+  );
+}
+
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2.5 min-h-8 pointer-coarse:min-h-11 text-sm text-slate-700 cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 accent-blue-700"
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function paletteSwatch(p: (typeof COLOR_PALETTES)[number]): string {
+  if (p.gradient === 'solid') return p.fg;
+  if (p.gradient === 'mix') {
+    return `conic-gradient(${p.fg} 0 33%, ${p.fg2} 0 66%, ${p.fg3} 0)`;
+  }
+  return `linear-gradient(135deg, ${p.fg}, ${p.fg2})`;
+}
 
 export function StylePanel({
   style,
@@ -83,483 +259,310 @@ export function StylePanel({
   onChange,
   onOuterFrameChange,
 }: StylePanelProps) {
-  const labelCls = 'block text-xs font-medium text-slate-600 mb-1.5';
+  const set = (patch: Partial<QRStyleConfig>) => onChange({ ...style, ...patch });
+  const setFrame = (patch: Partial<QROuterFrameConfig>) =>
+    onOuterFrameChange({ ...outerFrame, ...patch });
 
-  const moduleShapes: { id: ModuleShape; label: string; title?: string }[] = [
-    { id: 'square', label: 'Carré' },
-    { id: 'rounded', label: 'Arrondi' },
-    { id: 'dots', label: 'Points' },
-    { id: 'diamond', label: 'Losange' },
-    { id: 'bars', label: 'Barres' },
-    { id: 'question', label: '? ? ?', title: 'Points d’interrogation' },
-  ];
-
-  const eyeFrames: { id: EyeFrameShape; label: string }[] = [
-    { id: 'square', label: 'Carré' },
-    { id: 'rounded', label: 'Arrondi' },
-    { id: 'circle', label: 'Cercle' },
-    { id: 'leaf', label: 'Feuille' },
-  ];
-
-  const eyePupils: { id: EyePupilShape; label: string; title?: string }[] = [
-    { id: 'square', label: 'Carré' },
-    { id: 'rounded', label: 'Arrondi' },
-    { id: 'circle', label: 'Cercle' },
-    { id: 'diamond', label: 'Losange' },
-    { id: 'question', label: '?', title: 'Point d’interrogation' },
-  ];
-
-  const errorLevels: { id: ErrorCorrectionLevel; label: string; pct: string }[] = [
-    { id: 'L', label: 'Bas (L)', pct: '7%' },
-    { id: 'M', label: 'Moyen (M)', pct: '15%' },
-    { id: 'Q', label: 'Élevé (Q)', pct: '25%' },
-    { id: 'H', label: 'Max (H)', pct: '30%' },
-  ];
-
-  const frameStyles: { id: OuterFrameStyle; label: string }[] = [
-    { id: 'none', label: 'Aucun' },
-    { id: 'bottom-tag', label: 'Bas' },
-    { id: 'top-tag', label: 'Haut' },
-    { id: 'card', label: 'Carte' },
-  ];
+  const isLinear =
+    style.gradientType === 'linear-diagonal' || style.gradientType === 'linear-vertical';
+  const hasSymbol = eyeSymbolPath(style.eyePupilShape, 0, 0, 1) !== null;
+  const moduleScale = Math.round((style.moduleScale ?? 1) * 100);
 
   return (
-    <div className="space-y-5">
-      {/* 1-Click Color Palettes */}
-      <div>
-        <span className={labelCls}>Palettes rapides</span>
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+    <div>
+      <div className="pb-5">
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <h3 className="text-sm font-semibold text-slate-900">Ambiances</h3>
+          <button
+            type="button"
+            onClick={() => onChange(surpriseStyle(style))}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <Shuffle className="w-3.5 h-3.5" />
+            Surprends-moi
+          </button>
+        </div>
+        <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
           {COLOR_PALETTES.map((p) => {
             const active =
               style.fgColor.toLowerCase() === p.fg.toLowerCase() &&
               style.bgColor.toLowerCase() === p.bg.toLowerCase() &&
+              style.gradientType === p.gradient &&
               !style.transparentBg;
             return (
               <button
                 key={p.name}
                 type="button"
-                onClick={() =>
-                  onChange({
-                    ...style,
-                    fgColor: p.fg,
-                    fgColorSecondary: p.fg2,
-                    bgColor: p.bg,
-                    transparentBg: false,
-                    eyeColor: p.eye,
-                    customEyeColor: p.eye !== p.fg,
-                    gradientType: p.gradient,
-                  })
-                }
-                className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border transition-colors cursor-pointer ${
+                aria-pressed={active}
+                onClick={() => onChange(applyPalette(style, p))}
+                className={`flex flex-col items-center gap-1.5 py-2 px-1 rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   active
-                    ? 'border-blue-600 bg-blue-50/50'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                    ? 'border-blue-700 bg-blue-50 ring-1 ring-blue-700'
+                    : 'border-slate-200 bg-white hover:border-slate-400'
                 }`}
               >
                 <span
-                  className="w-6 h-6 rounded-full border border-slate-200 flex items-center justify-center"
+                  className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center"
                   style={{ backgroundColor: p.bg }}
                 >
-                  <span
-                    className="w-3.5 h-3.5 rounded-full"
-                    style={{
-                      background:
-                        p.gradient === 'solid'
-                          ? p.fg
-                          : `linear-gradient(135deg, ${p.fg}, ${p.fg2})`,
-                    }}
-                  />
+                  <span className="w-4 h-4 rounded-full" style={{ background: paletteSwatch(p) }} />
                 </span>
-                <span className="text-[11px] font-medium text-slate-700 truncate max-w-full">
-                  {p.name}
-                </span>
+                <span className="text-xs font-medium text-slate-700">{p.name}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Module Geometry */}
-      <div className="pt-2 border-t border-slate-200/80">
-        <span className={labelCls}>Forme des modules</span>
-        <div className="grid grid-cols-3 gap-1.5">
-          {moduleShapes.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              title={item.title}
-              aria-label={item.title}
-              onClick={() => onChange({ ...style, moduleShape: item.id })}
-              className={`py-2 px-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                style.moduleShape === item.id
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <Section title="Forme des points" open>
+        <ShapePicker
+          label="Dessin"
+          value={style.moduleShape}
+          options={MODULE_SHAPES}
+          viewBox="-1 -1 32 32"
+          onChange={(moduleShape) => set({ moduleShape })}
+        />
+        {!FIXED_SIZE_SHAPES.includes(style.moduleShape) && (
+          <Slider
+            label="Taille des points"
+            display={`${moduleScale} %`}
+            min={70}
+            max={100}
+            step={5}
+            value={moduleScale}
+            onValue={(v) => set({ moduleScale: v / 100 })}
+          />
+        )}
+      </Section>
 
-      {/* Finder Patterns (Eyes) */}
-      <div className="pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <span className={labelCls}>Cadre des coins (yeux)</span>
-          <div className="grid grid-cols-2 gap-1.5">
-            {eyeFrames.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onChange({ ...style, eyeFrameShape: item.id })}
-                className={`py-1.5 px-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  style.eyeFrameShape === item.id
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+      <Section title="Coins">
+        <ShapePicker
+          label="Cadre"
+          value={style.eyeFrameShape}
+          options={EYE_FRAMES}
+          viewBox="-1 -1 72 72"
+          ring
+          onChange={(eyeFrameShape) => set({ eyeFrameShape })}
+        />
+        <ShapePicker
+          label="Centre"
+          value={style.eyePupilShape}
+          options={EYE_PUPILS}
+          viewBox="15 15 40 40"
+          onChange={(eyePupilShape) => set({ eyePupilShape })}
+        />
+        {hasSymbol && (
+          <div>
+            <ColorField
+              label="Couleur du symbole"
+              value={style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR}
+              onChange={(eyeQuestionColor) => set({ eyeQuestionColor })}
+            />
+            <p className="mt-1.5 text-xs text-slate-600">
+              Teinte rapprochée de celle du coin si besoin, pour que le QR reste lisible.
+            </p>
           </div>
-        </div>
+        )}
+      </Section>
 
-        <div>
-          <span className={labelCls}>Pupille des coins</span>
-          <div className="grid grid-cols-2 gap-1.5">
-            {eyePupils.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                title={item.title}
-                aria-label={item.title}
-                onClick={() => onChange({ ...style, eyePupilShape: item.id })}
-                className={`py-1.5 px-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  style.eyePupilShape === item.id
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Colors & Gradients */}
-      <div className="pt-2 border-t border-slate-200/80 space-y-3.5">
-        <div>
-          <span className={labelCls}>Mode de couleur des modules</span>
-          <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-lg">
-            {(
-              [
-                { id: 'solid', label: 'Uni' },
-                { id: 'linear-diagonal', label: 'Diagonale' },
-                { id: 'linear-vertical', label: 'Vertical' },
-                { id: 'radial', label: 'Radial' },
-              ] as { id: GradientType; label: string }[]
-            ).map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => onChange({ ...style, gradientType: g.id })}
-                className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  style.gradientType === g.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
+      <Section title="Couleurs" open>
+        <Segmented
+          label="Mode de couleur"
+          value={isLinear ? 'linear-diagonal' : style.gradientType}
+          options={COLOR_MODES}
+          onChange={(gradientType) =>
+            set({
+              gradientType,
+              ...(gradientType === 'mix' && !style.fgColorThird ? { fgColorThird: '#BE123C' } : {}),
+            })
+          }
+        />
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <span className={labelCls}>
-              {style.gradientType !== 'solid'
-                ? 'Couleur départ'
-                : style.moduleShape === 'question'
-                  ? 'Couleur des « ? »'
-                  : 'Couleur des modules'}
-            </span>
-            <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
-              <input
-                type="color"
-                value={style.fgColor}
-                onChange={(e) => onChange({ ...style, fgColor: e.target.value })}
-                aria-label="Couleur principale"
-                className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer shrink-0"
-              />
-              <span className="text-xs font-mono text-slate-700 uppercase">
-                {style.fgColor}
-              </span>
-            </div>
-          </div>
-
-          {style.gradientType !== 'solid' ? (
-            <div>
-              <span className={labelCls}>Couleur arrivée</span>
-              <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
-                <input
-                  type="color"
-                  value={style.fgColorSecondary}
-                  onChange={(e) =>
-                    onChange({ ...style, fgColorSecondary: e.target.value })
-                  }
-                  aria-label="Couleur secondaire"
-                  className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer shrink-0"
-                />
-                <span className="text-xs font-mono text-slate-700 uppercase">
-                  {style.fgColorSecondary}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <span className={labelCls}>Couleur du fond</span>
-              <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
-                <input
-                  type="color"
-                  disabled={style.transparentBg}
-                  value={style.bgColor}
-                  onChange={(e) => onChange({ ...style, bgColor: e.target.value })}
-                  aria-label="Couleur du fond"
-                  className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer shrink-0 disabled:opacity-40"
-                />
-                <span className="text-xs font-mono text-slate-700 uppercase">
-                  {style.transparentBg ? 'TRANSP.' : style.bgColor}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {style.gradientType !== 'solid' && (
-          <div>
-            <span className={labelCls}>Couleur du fond</span>
-            <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg w-1/2">
-              <input
-                type="color"
-                disabled={style.transparentBg}
-                value={style.bgColor}
-                onChange={(e) => onChange({ ...style, bgColor: e.target.value })}
-                aria-label="Couleur du fond"
-                className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer shrink-0 disabled:opacity-40"
-              />
-              <span className="text-xs font-mono text-slate-700 uppercase">
-                {style.transparentBg ? 'TRANSP.' : style.bgColor}
-              </span>
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-2.5 pt-1">
-          <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={style.transparentBg}
-              onChange={(e) =>
-                onChange({ ...style, transparentBg: e.target.checked })
-              }
-              className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+          <ColorField
+            label={style.gradientType === 'solid' ? 'Points' : 'Couleur 1'}
+            value={style.fgColor}
+            onChange={(fgColor) => set({ fgColor })}
+          />
+          {style.gradientType !== 'solid' && (
+            <ColorField
+              label="Couleur 2"
+              value={style.fgColorSecondary}
+              onChange={(fgColorSecondary) => set({ fgColorSecondary })}
             />
-            <span>Fond transparent (export PNG / SVG)</span>
-          </label>
-
-          <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={style.customEyeColor}
-                onChange={(e) =>
-                  onChange({ ...style, customEyeColor: e.target.checked })
-                }
-                className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-              />
-              <span>Couleur distincte pour les coins</span>
-            </label>
-
-            {style.customEyeColor && (
-              <div className="flex items-center gap-1.5 px-2 py-1 bg-white border border-slate-200 rounded-lg">
-                <input
-                  type="color"
-                  value={style.eyeColor}
-                  onChange={(e) =>
-                    onChange({ ...style, eyeColor: e.target.value })
-                  }
-                  aria-label="Couleur des coins"
-                  className="w-5 h-5 p-0 border-0 bg-transparent cursor-pointer"
-                />
-                <span className="text-[11px] font-mono text-slate-600 uppercase">
-                  {style.eyeColor}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {style.eyePupilShape === 'question' && (
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-slate-700">Couleur du « ? » des coins</span>
-                <div className="flex items-center gap-1.5 px-2 py-1 bg-white border border-slate-200 rounded-lg">
-                  <input
-                    type="color"
-                    value={style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR}
-                    onChange={(e) =>
-                      onChange({ ...style, eyeQuestionColor: e.target.value })
-                    }
-                    aria-label="Couleur du « ? » des coins"
-                    className="w-5 h-5 p-0 border-0 bg-transparent cursor-pointer"
-                  />
-                  <span className="text-[11px] font-mono text-slate-600 uppercase">
-                    {style.eyeQuestionColor ?? DEFAULT_EYE_QUESTION_COLOR}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Teinte rapprochée de celle du coin si besoin, pour que le QR reste lisible.
-              </p>
-            </div>
           )}
-        </div>
-      </div>
-
-      {/* Outer CTA Frame */}
-      <div className="pt-2 border-t border-slate-200/80 space-y-3">
-        <span className={labelCls}>Cadre et texte d’appel</span>
-        <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-lg">
-          {frameStyles.map((fs) => (
-            <button
-              key={fs.id}
-              type="button"
-              onClick={() =>
-                onOuterFrameChange({ ...outerFrame, style: fs.id })
-              }
-              className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                outerFrame.style === fs.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {fs.label}
-            </button>
-          ))}
-        </div>
-
-        {outerFrame.style !== 'none' && (
-          <div className="space-y-2.5">
-            <input
-              type="text"
-              maxLength={28}
-              value={outerFrame.label}
-              onChange={(e) =>
-                onOuterFrameChange({ ...outerFrame, label: e.target.value })
-              }
-              placeholder="SCANNEZ-MOI"
-              aria-label="Texte du cadre"
-              className="w-full px-3 py-2 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600"
+          {style.gradientType === 'mix' && (
+            <ColorField
+              label="Couleur 3"
+              value={style.fgColorThird ?? style.fgColorSecondary}
+              onChange={(fgColorThird) => set({ fgColorThird })}
             />
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
-                <input
-                  type="color"
-                  value={outerFrame.bgColor}
-                  onChange={(e) =>
-                    onOuterFrameChange({ ...outerFrame, bgColor: e.target.value })
-                  }
-                  aria-label="Couleur du cadre"
-                  className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer shrink-0"
-                />
-                <span className="text-xs text-slate-600">Bandeau</span>
-              </div>
-              <div className="flex items-center gap-2 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
-                <input
-                  type="color"
-                  value={outerFrame.textColor}
-                  onChange={(e) =>
-                    onOuterFrameChange({
-                      ...outerFrame,
-                      textColor: e.target.value,
-                    })
-                  }
-                  aria-label="Couleur du texte"
-                  className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer shrink-0"
-                />
-                <span className="text-xs text-slate-600">Texte</span>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Quiet Zone & Error Correction */}
-      <div className="pt-2 border-t border-slate-200/80 space-y-4">
-        <div>
-          <div className="flex items-center justify-between text-xs mb-1">
-            <span className="text-slate-600 font-medium">
-              Marge de sécurité extérieure
-            </span>
-            <span className="font-mono tabular-nums text-slate-800">
-              {style.quietZone} modules
-            </span>
-          </div>
-          <input
-            type="range"
-            min={1}
-            max={6}
-            step={1}
-            value={style.quietZone}
-            onChange={(e) =>
-              onChange({ ...style, quietZone: Number(e.target.value) })
-            }
-            className="w-full studio-slider"
+          )}
+          <ColorField
+            label="Fond"
+            value={style.bgColor}
+            disabled={style.transparentBg}
+            onChange={(bgColor) => set({ bgColor })}
           />
         </div>
-
+        {isLinear && (
+          <Slider
+            label="Direction du dégradé"
+            display={`${gradientAngle(style)}°`}
+            min={0}
+            max={345}
+            step={15}
+            value={gradientAngle(style)}
+            onValue={(angle) => set({ gradientAngle: angle })}
+          />
+        )}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-medium text-slate-600">
-              Correction d’erreur
-            </span>
-            {hasLogo && style.errorCorrection !== 'H' && (
-              <span className="text-[11px] font-medium text-amber-700">
-                H recommandé avec logo
-              </span>
+          <Toggle
+            label="Fond transparent (PNG et SVG)"
+            checked={style.transparentBg}
+            onChange={(transparentBg) => set({ transparentBg })}
+          />
+          <Toggle
+            label="Autre couleur pour les coins"
+            checked={style.customEyeColor}
+            onChange={(customEyeColor) => set({ customEyeColor })}
+          />
+          <Toggle
+            label="Autre couleur pour le centre des coins"
+            checked={Boolean(style.customPupilColor)}
+            onChange={(customPupilColor) =>
+              set({ customPupilColor, pupilColor: style.pupilColor ?? '#BE123C' })
+            }
+          />
+        </div>
+        {(style.customEyeColor || style.customPupilColor) && (
+          <div className="grid grid-cols-2 gap-3">
+            {style.customEyeColor && (
+              <ColorField
+                label="Coins"
+                value={style.eyeColor}
+                onChange={(eyeColor) => set({ eyeColor })}
+              />
+            )}
+            {style.customPupilColor && (
+              <ColorField
+                label="Centre des coins"
+                value={style.pupilColor ?? '#BE123C'}
+                onChange={(pupilColor) => set({ pupilColor })}
+              />
             )}
           </div>
-          <div className="grid grid-cols-4 gap-1.5">
-            {errorLevels.map((lvl) => {
-              const active = style.errorCorrection === lvl.id;
-              return (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => onChange({ ...style, errorCorrection: lvl.id })}
-                  className={`py-2 px-1.5 text-center rounded-lg border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="block text-xs font-semibold whitespace-nowrap">
-                    {lvl.label}
-                  </span>
-                  <span
-                    className={`block text-[11px] font-mono tabular-nums ${
-                      active ? 'text-slate-300' : 'text-slate-500'
-                    }`}
+        )}
+      </Section>
+
+      <Section title="Cadre et texte">
+        <Segmented
+          label="Cadre"
+          value={outerFrame.style}
+          options={FRAME_STYLES}
+          columns="grid-cols-3"
+          onChange={(frame) => setFrame({ style: frame })}
+        />
+        {outerFrame.style !== 'none' && (
+          <>
+            <div>
+              <label htmlFor="frame-label" className="block text-xs font-medium text-slate-600 mb-1.5">
+                Texte
+              </label>
+              <input
+                id="frame-label"
+                type="text"
+                maxLength={28}
+                value={outerFrame.label}
+                onChange={(e) => setFrame({ label: e.target.value })}
+                placeholder="SCANNEZ-MOI"
+                className="w-full px-3 py-2 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {LABEL_IDEAS.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    onClick={() => setFrame({ label: idea })}
+                    className="px-2.5 py-1 text-xs text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                   >
-                    {lvl.pct}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Segmented
+              label="Police du texte"
+              value={outerFrame.labelFont ?? 'sans'}
+              options={LABEL_FONTS}
+              columns="grid-cols-3"
+              onChange={(labelFont) => setFrame({ labelFont })}
+            />
+            <Slider
+              label="Taille du texte"
+              display={`${Math.round((outerFrame.labelScale ?? 1) * 100)} %`}
+              min={70}
+              max={130}
+              step={5}
+              value={Math.round((outerFrame.labelScale ?? 1) * 100)}
+              onValue={(v) => setFrame({ labelScale: v / 100 })}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <ColorField
+                label={outerFrame.style === 'outline' ? 'Trait et texte' : 'Cadre'}
+                value={outerFrame.bgColor}
+                onChange={(bgColor) => setFrame({ bgColor })}
+              />
+              {outerFrame.style !== 'outline' && (
+                <ColorField
+                  label="Texte"
+                  value={outerFrame.textColor}
+                  onChange={(textColor) => setFrame({ textColor })}
+                />
+              )}
+            </div>
+          </>
+        )}
+        {outerFrame.style !== 'card' && outerFrame.style !== 'outline' && (
+          <Slider
+            label="Arrondi de l’image"
+            display={`${style.cornerRadius ?? 0} %`}
+            min={0}
+            max={12}
+            step={1}
+            value={style.cornerRadius ?? 0}
+            onValue={(cornerRadius) => set({ cornerRadius })}
+          />
+        )}
+      </Section>
+
+      <Section title="Réglages de lecture">
+        <Slider
+          label="Marge autour du QR code"
+          display={`${style.quietZone} ${style.quietZone > 1 ? 'points' : 'point'}`}
+          min={1}
+          max={6}
+          step={1}
+          value={style.quietZone}
+          onValue={(quietZone) => set({ quietZone })}
+        />
+        <div>
+          <span className="block text-xs font-medium text-slate-600 mb-1.5">
+            Résistance aux dégâts et aux logos
+          </span>
+          <Segmented
+            label="Correction d’erreur"
+            value={style.errorCorrection}
+            options={ERROR_LEVELS.map((l) => ({ id: l.id, label: `${l.label} (${l.pct})` }))}
+            columns="grid-cols-2 sm:grid-cols-4"
+            onChange={(errorCorrection) => set({ errorCorrection })}
+          />
+          {hasLogo && style.errorCorrection !== 'H' && (
+            <p className="mt-1.5 text-xs font-medium text-amber-800">
+              Avec un logo, choisissez plutôt « Max ».
+            </p>
+          )}
         </div>
-      </div>
+      </Section>
     </div>
   );
 }

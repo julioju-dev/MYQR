@@ -68,3 +68,85 @@ input[type="range"].studio-slider::-moz-range-thumb {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
   cursor: pointer;
 }
+
+input[type="color"].studio-color {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+input[type="color"].studio-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type="color"].studio-color::-webkit-color-swatch {
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  border-radius: 6px;
+}
+
+input[type="color"].studio-color::-moz-color-swatch {
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  border-radius: 6px;
+}
+
+input[type="range"].studio-slider:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 6px;
+}
+
+/* Poignées du logo : zone de toucher plus large que le dessin. */
+.studio-handle::after {
+  content: "";
+  position: absolute;
+  inset: -14px;
+}
+
+/* Au doigt : cibles de 44 px, et champs en 16 px (sinon l'iPhone zoome sur la page). */
+@media (pointer: coarse) {
+  button:not(.studio-handle),
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  input:not([type="range"], [type="checkbox"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  input[type="color"].studio-color {
+    height: 40px;
+    width: 40px;
+  }
+
+  input[type="range"].studio-slider {
+    height: 8px;
+    margin-block: 14px;
+  }
+
+  input[type="range"].studio-slider::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+  }
+
+  input[type="range"].studio-slider::-moz-range-thumb {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Bouton de contact (contact.js, styles en ligne) : au-dessus de la barre d'onglets de l'éditeur. */
+@media (max-width: 1023px) {
+  body[data-editor] > button[type="button"] {
+    display: none !important;
+  }
+}

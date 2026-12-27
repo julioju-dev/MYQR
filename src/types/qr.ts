@@ -9,13 +9,36 @@ export type QRContentType =
 
 export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
 
-export type ModuleShape = 'square' | 'rounded' | 'dots' | 'diamond' | 'bars' | 'question';
-export type EyeFrameShape = 'square' | 'rounded' | 'circle' | 'leaf';
-export type EyePupilShape = 'square' | 'rounded' | 'circle' | 'diamond' | 'question';
+export type ModuleShape =
+  | 'square'
+  | 'rounded'
+  | 'dots'
+  | 'diamond'
+  | 'bars'
+  | 'bars-v'
+  | 'fluid'
+  | 'leaf'
+  | 'hexagon'
+  | 'cross'
+  | 'star'
+  | 'heart'
+  | 'question';
+export type EyeFrameShape = 'square' | 'rounded' | 'soft' | 'circle' | 'leaf' | 'bubble' | 'octagon';
+export type EyePupilShape = 
+  | 'square'
+  | 'rounded'
+  | 'circle'
+  | 'diamond'
+  | 'leaf'
+  | 'octagon'
+  | 'question'
+  | 'heart'
+  | 'star';
 
-export type GradientType = 'solid' | 'linear-diagonal' | 'linear-vertical' | 'radial';
+export type GradientType = 'solid' | 'linear-diagonal' | 'linear-vertical' | 'radial' | 'mix';
 export type LogoFrameShape = 'none' | 'square' | 'rounded' | 'circle';
-export type OuterFrameStyle = 'none' | 'bottom-tag' | 'top-tag' | 'card';
+export type OuterFrameStyle = 'none' | 'bottom-tag' | 'top-tag' | 'card' | 'outline' | 'bubble';
+export type LabelFont = 'sans' | 'serif' | 'mono';
 export type CanvasBackdrop = 'light' | 'dark' | 'checker';
 
 export interface QRContentData {
@@ -59,7 +82,14 @@ export interface QRStyleConfig {
   fgColorSecondary: string;
   customEyeColor: boolean;
   eyeColor: string;
-  eyeQuestionColor?: string; // couleur du « ? » des coins (pupille 'question')
+  eyeQuestionColor?: string; // couleur du symbole des coins (« ? », cœur, étoile)
+  // Réglages ajoutés en v0.6.0, absents des QR plus anciens :
+  customPupilColor?: boolean;
+  pupilColor?: string;
+  fgColorThird?: string; // troisième couleur du mélange ('mix')
+  gradientAngle?: number; // degrés, dégradés linéaires
+  moduleScale?: number; // 0.7 à 1
+  cornerRadius?: number; // coins arrondis de l'image, en % de sa largeur
   bgColor: string;
   transparentBg: boolean;
   quietZone: number; // modules (1 to 6)
@@ -99,6 +129,8 @@ export interface QROuterFrameConfig {
   label: string;
   bgColor: string;
   textColor: string;
+  labelFont?: LabelFont;
+  labelScale?: number; // 0.7 à 1.3
 }
 
 export interface QRProjectConfig {
@@ -127,4 +159,4 @@ export interface ScanVerificationResult {
 }
 
 export type WorkspaceTab = 'home' | 'editor' | 'templates' | 'history' | 'verify';
-export type EditorSection = 'content' | 'logo' | 'style';
+export type EditorSection = 'content' | 'logo' | 'style' | 'export';

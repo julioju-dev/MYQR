@@ -56,7 +56,9 @@ export function ScanGuideView({
     {
       label: 'Décodage optique',
       ok: Boolean(verification?.scannable),
-      detail: verification?.scannable
+      detail: !verification
+        ? 'Lecture en cours'
+        : verification.scannable
         ? 'Contenu lu avec succès sur le rendu actuel'
         : 'Échec de lecture — ajustez la taille ou la position du logo',
     },
