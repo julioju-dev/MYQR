@@ -45,6 +45,7 @@
   - Repères d'alignement entiers dessinés comme les coins ; entamés par un logo, ils restent en carrés.
   - `verification.level` (`ok`, `warn`, `bad`) : un QR décodé peut être `bad` si le contraste est sous 3.
   - Bouton de contact : `position: static` imposé par `index.css` sur `body > button`.
+- 27/12/2026 (v0.6.2) : `pdfExport.ts`, texte retourné du chevalet placé à la main, car jsPDF ignore l'angle quand il centre.
 
 ## Routes
 | Route | Accès | Rôle |
@@ -56,7 +57,6 @@
 | `GET /api/interne/qr.png` | clé `X-Cle-Interne` | QR simple en PNG (v0.1.0) ; avec `garder=1`, gardé dans l'historique du propriétaire (v0.2.0) |
 
 ## Reste à faire
-- Chevalet PDF : centrer le texte du verso (`angle: 180` avec `align: 'center'` dans `pdfExport.ts`).
 - v0.6.0 (en ligne le 27/12/2026) : à essayer sur un vrai téléphone (éditeur, partage, scan).
 - v0.5.0 (en ligne le 27/12/2026) : scanner un QR de chaque forme avec un téléphone.
 - v0.3.0 : créer les applications Google et GitHub, remplir `.env`, « Déployer », puis essayer les trois boutons en vrai (ordinateur et téléphone).

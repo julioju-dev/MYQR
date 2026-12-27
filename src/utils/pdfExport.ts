@@ -226,24 +226,22 @@ export function exportA4PrintPDF(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
     doc.setTextColor(15, 23, 42);
-    doc.text(caption, pageW / 2, halfH + 22, {
-      align: 'center',
-      maxWidth: pageW - 40,
-    });
+    doc.text(fitLine(doc, caption, pageW - 40), pageW / 2, halfH + 22, { align: 'center' });
 
     if (options.showCaption && subtitle) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
       doc.setTextColor(71, 85, 105);
-      doc.text(subtitle, pageW / 2, halfH + 30, {
-        align: 'center',
-        maxWidth: pageW - 44,
-      });
+      doc.text(fitLine(doc, subtitle, pageW - 44), pageW / 2, halfH + 30, { align: 'center' });
     }
 
     const bottomQrX = (pageW - drawW) / 2;
     const bottomQrY = halfH + 38;
     doc.addImage(qrDataUrl, 'PNG', bottomQrX, bottomQrY, drawW, drawH, 'qr', 'FAST');
+
+    // jsPDF centre mal un texte retourné : on part de son bord droit, il s'écrit vers la gauche.
+    const upsideDown = (text: string, y: number) =>
+      doc.text(text, pageW / 2 + doc.getTextWidth(text) / 2, y, { angle: 180 });
 
     // Top half (rotated 180° via rotated canvas so both sides of tent read upright!)
     const rotCanvas = document.createElement('canvas');
@@ -264,21 +262,13 @@ export function exportA4PrintPDF(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
     doc.setTextColor(15, 23, 42);
-    doc.text(caption, pageW / 2, halfH - 22, {
-      align: 'center',
-      angle: 180,
-      maxWidth: pageW - 40,
-    });
+    upsideDown(fitLine(doc, caption, pageW - 40), halfH - 22);
 
     if (options.showCaption && subtitle) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
       doc.setTextColor(71, 85, 105);
-      doc.text(subtitle, pageW / 2, halfH - 30, {
-        align: 'center',
-        angle: 180,
-        maxWidth: pageW - 44,
-      });
+      upsideDown(fitLine(doc, subtitle, pageW - 44), halfH - 30);
     }
   }
 
